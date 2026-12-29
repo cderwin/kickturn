@@ -48,7 +48,7 @@ Paths below are relative to `python/`.
 
 4. **Authentication**
    - Protected handlers call `authenticate_request()` (in `server/auth.py`) first and use the returned `athlete_id`
-   - It accepts the API token as a bearer header (CLI) or the HttpOnly `skintrackr_session` cookie (browser, set by `/auth/connect`); issue tokens with `issue_token()` and build the cookie with `session_cookie()`
+   - It accepts the API token as a bearer header (CLI) or the HttpOnly `kickturn_session` cookie (browser, set by `/auth/connect`); issue tokens with `issue_token()` and build the cookie with `session_cookie()`
    - JWT and encryption primitives live in `crypto.py`; do not hand-roll token or crypto logic elsewhere
 
 5. **Handlers**

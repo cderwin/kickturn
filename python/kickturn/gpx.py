@@ -21,7 +21,7 @@ SCHEMA_LOCATION = (
     "http://www.garmin.com/xmlschemas/GpxExtensions/v3 http://www.garmin.com/xmlschemas/GpxExtensionsv3.xsd "
     "http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd"
 )
-CREATOR = "skintrackr.fly.dev"
+CREATOR = "kickturn.fly.dev"
 
 
 @frozen

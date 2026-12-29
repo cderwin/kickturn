@@ -21,7 +21,7 @@ from kickturn.server.services import Services
 logger = get_logger(__name__)
 
 TOKEN_LIFETIME = timedelta(days=30)
-SESSION_COOKIE = "skintrackr_session"
+SESSION_COOKIE = "kickturn_session"
 
 
 class AuthenticationError(Exception):
