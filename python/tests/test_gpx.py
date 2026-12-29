@@ -19,7 +19,7 @@ POINTS = [
 GO_EXPORT = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
     '<gpx xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" xmlns="http://www.topografix.com/GPX/1/1"'
-    f' xsi:schemaLocation="{SCHEMA_LOCATION}" version="1.1" creator="skintrackr.fly.dev">'
+    f' xsi:schemaLocation="{SCHEMA_LOCATION}" version="1.1" creator="kickturn.fly.dev">'
     "<metadata><author></author><time>2024-01-15T08:30:00Z</time></metadata><trk><name>Morning Skin</name>"
     '<type>BackcountrySki</type><trkseg><trkpt lat="47.6062" lon="-122.3321"><ele>56.2</ele>'
     '<time>2024-01-15T08:30:00Z</time></trkpt><trkpt lat="47.60625" lon="-122.33215"><ele>57</ele>'
@@ -44,7 +44,7 @@ def test_document_structure() -> None:
     root = parse(build_gpx(POINTS, GpxMetadata(name="Morning Skin", type="BackcountrySki", time=START)))
     assert root.tag == f"{{{GPX_NAMESPACE}}}gpx"
     assert root.attrib["version"] == "1.1"
-    assert root.attrib["creator"] == "skintrackr.fly.dev"
+    assert root.attrib["creator"] == "kickturn.fly.dev"
     assert root.attrib[XSI_SCHEMA_LOCATION] == SCHEMA_LOCATION
     assert root.findtext("gpx:metadata/gpx:time", namespaces=NS) == "2024-01-15T08:30:00Z"
     assert root.findtext("gpx:trk/gpx:name", namespaces=NS) == "Morning Skin"

@@ -42,7 +42,7 @@ S3-compatible bucket (Tigris), on `localhost:8333` with the bucket created and t
 ## CI and deployment
 
 - **CI** (`.github/workflows/ci.yml`) runs `just test` and `just check` on every pull request.
-- **Deploy** (`.github/workflows/fly-deploy.yml`) runs CI on every push to `main`, then deploys to Fly.io if it passes. `fly deploy` does the same by hand.
+- **Deploy** (`.github/workflows/fly-deploy.yml`) runs CI on every push to `main`, then deploys to Fly.io if it passes. `fly deploy --ha=false` does the same by hand.
 
 Secrets are set with `fly secrets set` (the required variables are listed in `python/README.md`). The map's
 `VITE_MAPTILER_KEY` is a GitHub Actions secret instead: it's baked into the frontend at build time.

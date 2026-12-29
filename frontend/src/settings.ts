@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 
 export type Units = 'ft' | 'm'
 
-const STORAGE_KEY = 'skintrackr.settings'
+const STORAGE_KEY = 'kickturn.settings'
 const METERS_PER_FOOT = 0.3048
 const METERS_PER_MILE = 1609.344
 

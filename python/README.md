@@ -71,7 +71,7 @@ settings fail at startup (`ConfigError`).
 | `GET /api/stats/vert?today=YYYY-MM-DD` | bearer | On-foot vert from Jan 1 to today's date, this year and the 5 before, from the activity index: `{"as_of", "activities", "years": [{"year", "vert_m"}, ...]}` |
 
 "bearer" routes take the API token as `Authorization: Bearer <token>` (from `/token/new`) or, when there's no
-`Authorization` header, from the `skintrackr_session` cookie (the browser's: HttpOnly, Secure, SameSite=Lax). The
+`Authorization` header, from the `kickturn_session` cookie (the browser's: HttpOnly, Secure, SameSite=Lax). The
 token itself lives only with the client; Redis keeps just its `jwt:jti:` record, so it can be revoked.
 
 Errors are `{"message": "..."}`. A missing or rejected API key is 400. A missing token or malformed `Authorization`
