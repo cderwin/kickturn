@@ -1,5 +1,5 @@
 [project]
-name = "skintrackr"
+name = "kickturn"
 version = "0.1.0"
 description = "intervals.icu activity archive and season stats: encrypted API key storage, periodic sync, GPX export"
 readme = "README.md"
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-skintrackr = "skintrackr.cli.main:main"
+kickturn = "kickturn.cli.main:main"
 
 [build-system]
 requires = ["uv_build>=0.8.0,<0.11.0"]
@@ -43,4 +43,4 @@ dev = [
 testpaths = ["tests"]
 
 [tool.ty.src]
-include = ["skintrackr", "tests"]
+include = ["kickturn", "tests"]

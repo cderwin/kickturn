@@ -1,6 +1,6 @@
-# Skintrackr
+# Kickturn
 
-Backcountry Ski Tracker: archives athletes' [intervals.icu](https://intervals.icu) activities to S3-compatible
+Archives athletes' [intervals.icu](https://intervals.icu) activities to S3-compatible
 storage, keeps them in sync, and shows season vert stats and a 3D map. Athletes connect with their intervals.icu
 API key (stored encrypted in Redis); a JWT-authenticated API also exports activities as GPX.
 

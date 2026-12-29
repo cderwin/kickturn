@@ -607,6 +607,61 @@ wheels = [
 ]
 
 [[package]]
+name = "kickturn"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "attrs" },
+    { name = "boto3" },
+    { name = "cattrs" },
+    { name = "click" },
+    { name = "httpx" },
+    { name = "litestar", extra = ["standard"] },
+    { name = "mapbox-vector-tile" },
+    { name = "numpy" },
+    { name = "pmtiles" },
+    { name = "pyjwt" },
+    { name = "pynacl" },
+    { name = "redis" },
+    { name = "shapely" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "boto3-stubs", extra = ["s3"] },
+    { name = "fakeredis" },
+    { name = "moto", extra = ["s3"] },
+    { name = "pytest" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "attrs", specifier = ">=26.1.0" },
+    { name = "boto3", specifier = ">=1.44.3" },
+    { name = "cattrs", specifier = ">=26.2.1" },
+    { name = "click", specifier = ">=8.5.1" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "litestar", extras = ["standard"], specifier = ">=2.25.0" },
+    { name = "mapbox-vector-tile", specifier = ">=2.2.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pmtiles", specifier = ">=3.8.1" },
+    { name = "pyjwt", specifier = ">=2.15.1" },
+    { name = "pynacl", specifier = ">=1.6.2" },
+    { name = "redis", specifier = ">=8.1.0" },
+    { name = "shapely", specifier = ">=2.2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.3" },
+    { name = "fakeredis", specifier = ">=2.40.0" },
+    { name = "moto", extras = ["s3"], specifier = ">=5.2.5" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ty", specifier = ">=0.0.104" },
+]
+
+[[package]]
 name = "litestar"
 version = "2.25.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1504,61 +1559,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
-]
-
-[[package]]
-name = "skintrackr"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "attrs" },
-    { name = "boto3" },
-    { name = "cattrs" },
-    { name = "click" },
-    { name = "httpx" },
-    { name = "litestar", extra = ["standard"] },
-    { name = "mapbox-vector-tile" },
-    { name = "numpy" },
-    { name = "pmtiles" },
-    { name = "pyjwt" },
-    { name = "pynacl" },
-    { name = "redis" },
-    { name = "shapely" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "boto3-stubs", extra = ["s3"] },
-    { name = "fakeredis" },
-    { name = "moto", extra = ["s3"] },
-    { name = "pytest" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "attrs", specifier = ">=26.1.0" },
-    { name = "boto3", specifier = ">=1.44.3" },
-    { name = "cattrs", specifier = ">=26.2.1" },
-    { name = "click", specifier = ">=8.5.1" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "litestar", extras = ["standard"], specifier = ">=2.25.0" },
-    { name = "mapbox-vector-tile", specifier = ">=2.2.0" },
-    { name = "numpy", specifier = ">=2.5.5" },
-    { name = "pmtiles", specifier = ">=3.8.1" },
-    { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pynacl", specifier = ">=1.6.2" },
-    { name = "redis", specifier = ">=8.1.0" },
-    { name = "shapely", specifier = ">=2.2.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.3" },
-    { name = "fakeredis", specifier = ">=2.40.0" },
-    { name = "moto", extras = ["s3"], specifier = ">=5.2.5" },
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "ty", specifier = ">=0.0.104" },
 ]
 
 [[package]]

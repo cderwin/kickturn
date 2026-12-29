@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from skintrackr.models import ActivitySummary
-from skintrackr.strava import (
+from kickturn.models import ActivitySummary
+from kickturn.strava import (
     StravaActivity,
     StravaExportError,
     StravaMatch,

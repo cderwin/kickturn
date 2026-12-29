@@ -4,11 +4,11 @@ import json
 import pytest
 from botocore.exceptions import ClientError
 
-from skintrackr.clients.blob_store import READ_CONCURRENCY, BlobStore, InvalidRangeError, archive_keys, tracks_key
-from skintrackr.clients.intervals import IntervalsError
-from skintrackr.config import BlobStorageConfig
-from skintrackr.models import ActivitySummary, Stream
-from skintrackr.tracks import MAX_ZOOM, track_feature
+from kickturn.clients.blob_store import READ_CONCURRENCY, BlobStore, InvalidRangeError, archive_keys, tracks_key
+from kickturn.clients.intervals import IntervalsError
+from kickturn.config import BlobStorageConfig
+from kickturn.models import ActivitySummary, Stream
+from kickturn.tracks import MAX_ZOOM, track_feature
 from tests.conftest import (
     ACTIVITY,
     ACTIVITY_ID,

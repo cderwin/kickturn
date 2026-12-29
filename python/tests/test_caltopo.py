@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skintrackr.caltopo import (
+from kickturn.caltopo import (
     CaltopoDocument,
     ExportTooLarge,
     export_lines,
@@ -15,8 +15,8 @@ from skintrackr.caltopo import (
     track_description,
     track_title,
 )
-from skintrackr.models import Activity, ActivitySummary, SportStyle, Stream, loads
-from skintrackr.tracks import BBox
+from kickturn.models import Activity, ActivitySummary, SportStyle, Stream, loads
+from kickturn.tracks import BBox
 from tests.conftest import ACTIVITY, ATHLETE_ID, STREAMS
 
 FIXTURE = Path(__file__).parent / "fixtures" / "caltopo-export.json"
@@ -144,7 +144,10 @@ def document(folder: str | None, mode: str = "whole", limit: int = 1_000) -> Cal
 
 
 def test_document_matches_fixture() -> None:
-    """Pins the exact format CalTopo imports (docs/caltopo.md): regenerate the fixture only for a deliberate change."""
+    """Pins the exact format CalTopo imports (docs/caltopo.md): regenerate the fixture only for a deliberate change.
+
+    Its folder keeps the app's former name: matching it shows that ids of tracks exported before the rename still hold.
+    """
     assert json.loads(document("skintrackr exports").to_bytes()) == json.loads(FIXTURE.read_text())
 
 

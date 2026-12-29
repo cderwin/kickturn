@@ -28,7 +28,7 @@ export interface CaltopoExport {
   folderName: string
 }
 
-export const DEFAULT_FOLDER_NAME = 'skintrackr exports'
+export const DEFAULT_FOLDER_NAME = 'kickturn exports'
 
 /** Which entries the logbook lists, by what they're missing. */
 export type LogbookStatus = 'all' | 'no-track' | 'no-strava' | 'off-map' | 'strava-only'

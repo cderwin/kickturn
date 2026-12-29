@@ -19,19 +19,19 @@ py-sync:
     uv sync
 
 # Local Redis and SeaweedFS (the S3 stand-in), as in docker-compose.yml; never production's
-local_env := "UPSTASH_REDIS_URL=redis://localhost:6379 S3_ENDPOINT_URL=http://localhost:8333 AWS_ACCESS_KEY_ID=skintrackr-local AWS_SECRET_ACCESS_KEY=skintrackr-local-secret"
+local_env := "UPSTASH_REDIS_URL=redis://localhost:6379 S3_ENDPOINT_URL=http://localhost:8333 AWS_ACCESS_KEY_ID=kickturn-local AWS_SECRET_ACCESS_KEY=kickturn-local-secret"
 
 # Run the server locally against `just deps-up`'s Redis and SeaweedFS, with the rest of .env (APP_SECRET, ...)
 [group('python')]
 [working-directory('python')]
 py-serve *args:
-    {{ local_env }} uv run --env-file ../.env skintrackr serve {{ args }}
+    {{ local_env }} uv run --env-file ../.env kickturn serve {{ args }}
 
-# A `skintrackr` command (e.g. `just py-cli migrate --help`) against the local Redis and SeaweedFS
+# A `kickturn` command (e.g. `just py-cli migrate --help`) against the local Redis and SeaweedFS
 [group('python')]
 [working-directory('python')]
 py-cli *args:
-    {{ local_env }} uv run --env-file ../.env skintrackr {{ args }}
+    {{ local_env }} uv run --env-file ../.env kickturn {{ args }}
 
 [group('python')]
 [working-directory('python')]
@@ -72,11 +72,11 @@ web-typecheck:
 # Build the production image (what Fly deploys), with VITE_MAPTILER_KEY from .env if it's there
 [group('docker')]
 build:
-    docker build . -t skintrackr --build-arg VITE_MAPTILER_KEY="$(grep -s '^VITE_MAPTILER_KEY=' .env | cut -d= -f2-)"
+    docker build . -t kickturn --build-arg VITE_MAPTILER_KEY="$(grep -s '^VITE_MAPTILER_KEY=' .env | cut -d= -f2-)"
 
 [group('docker')]
 start:
-    docker run --rm --env-file=.env -p 8080:8080 skintrackr
+    docker run --rm --env-file=.env -p 8080:8080 kickturn
 
 # Just Redis and SeaweedFS (with the bucket created), for `just py-serve`: Redis on :6379, S3 on :8333
 [group('docker')]

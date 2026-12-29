@@ -18,7 +18,7 @@ export function entryTitle(entry: LogbookEntry): string {
   return entry.type || !isStravaOnly(entry) ? sportLabel(entry.type) : 'Strava activity'
 }
 
-/** Whether skintrackr has only Strava's record of an entry (no archive, so no track). */
+/** Whether kickturn has only Strava's record of an entry (no archive, so no track). */
 export function isStravaOnly(entry: LogbookEntry): boolean {
   return entry.origin !== 'intervals'
 }

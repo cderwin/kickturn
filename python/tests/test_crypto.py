@@ -4,7 +4,7 @@ from datetime import timedelta
 import jwt
 import pytest
 
-from skintrackr.crypto import (
+from kickturn.crypto import (
     DecryptionError,
     InvalidTokenError,
     decrypt,

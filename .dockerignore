@@ -3,7 +3,7 @@
 !python/pyproject.toml
 !python/uv.lock
 !python/README.md
-!python/skintrackr/
+!python/kickturn/
 !frontend/
 frontend/node_modules
 frontend/dist

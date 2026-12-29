@@ -21,8 +21,8 @@ s3 = boto3.client(
     "s3",
     endpoint_url="http://localhost:8333",
     region_name="auto",
-    aws_access_key_id="skintrackr-local",
-    aws_secret_access_key="skintrackr-local-secret",
+    aws_access_key_id="kickturn-local",
+    aws_secret_access_key="kickturn-local-secret",
     config=Config(max_pool_connections=64, retries={"max_attempts": 8, "mode": "adaptive"}),
 )
 
