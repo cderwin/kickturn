@@ -8,6 +8,8 @@
 | `jwt:revoked:{jti}` | revocation time; expires with the token |
 | `athlete:{id}:activities` | hash of activity id -> `ActivitySummary` JSON (rebuildable from the bucket) |
 | `athlete:{id}:strava` | hash of activity id -> `StravaMatch` JSON, from the athlete's Strava export (rebuildable from the bucket) |
+| `athlete:{id}:strava-links` | hash of activity id -> Strava id, for activities created from a track uploaded for a Strava activity (in the logbook) |
+| `athlete:{id}:strava-stubs` | hash of activity id -> `ActivitySummary` JSON of the activities intervals.icu lists but doesn't serve (synced from Strava), for the logbook (rebuildable from intervals.icu) |
 | `athlete:{id}:import` | `ImportStatus` JSON |
 | `imports:running` | set of athlete ids with an import running (resumed at startup) |
 """
@@ -49,6 +51,14 @@ def _activities_key(athlete_id: str) -> str:
 
 def _strava_key(athlete_id: str) -> str:
     return f"athlete:{athlete_id}:strava"
+
+
+def _links_key(athlete_id: str) -> str:
+    return f"athlete:{athlete_id}:strava-links"
+
+
+def _stubs_key(athlete_id: str) -> str:
+    return f"athlete:{athlete_id}:strava-stubs"
 
 
 def _import_key(athlete_id: str) -> str:
@@ -154,10 +164,11 @@ class Store:
         return [loads(row, ActivitySummary) for row in rows]
 
     async def delete_activity(self, athlete_id: str, activity_id: str) -> None:
-        """Remove an activity from an athlete's index, and its Strava match."""
+        """Remove an activity from an athlete's index, and its Strava match and link."""
         async with self.redis.pipeline(transaction=True) as pipe:
             pipe.hdel(_activities_key(athlete_id), activity_id)
             pipe.hdel(_strava_key(athlete_id), activity_id)
+            pipe.hdel(_links_key(athlete_id), activity_id)
             await pipe.execute()
 
     # --- Strava matches
@@ -175,6 +186,35 @@ class Store:
         """An athlete's Strava matches, by activity id."""
         rows = await self.redis.hgetall(_strava_key(athlete_id))
         return {_text(k): loads(v, StravaMatch) for k, v in rows.items()}
+
+    # --- Strava links
+
+    async def save_strava_link(self, athlete_id: str, activity_id: str, strava_id: str) -> None:
+        """Record that an activity is the same as a Strava activity (its track was uploaded for it)."""
+        await self.redis.hset(_links_key(athlete_id), activity_id, strava_id)
+
+    async def strava_links(self, athlete_id: str) -> dict[str, str]:
+        """An athlete's Strava links: activity id -> Strava id."""
+        return {_text(k): _text(v) for k, v in (await self.redis.hgetall(_links_key(athlete_id))).items()}
+
+    # --- Strava stubs
+
+    async def save_strava_stubs(self, athlete_id: str, stubs: Iterable[ActivitySummary], since: str = "") -> None:
+        """Replace an athlete's Strava stubs that started on or after `since` (a local date, `YYYY-MM-DD`; empty
+        replaces them all) with `stubs`."""
+        key = _stubs_key(athlete_id)
+        stale = [s.id for s in await self.strava_stubs(athlete_id) if s.start_date_local[:10] >= since]
+        mapping: dict[FieldT, EncodableT] = {s.id: converter.dumps(s) for s in stubs}
+        async with self.redis.pipeline(transaction=True) as pipe:
+            if stale:
+                pipe.hdel(key, *stale)
+            if mapping:
+                pipe.hset(key, mapping=mapping)
+            await pipe.execute()
+
+    async def strava_stubs(self, athlete_id: str) -> list[ActivitySummary]:
+        """An athlete's Strava stubs, in no particular order."""
+        return [loads(row, ActivitySummary) for row in await self.redis.hvals(_stubs_key(athlete_id))]
 
     # --- imports
 
@@ -201,10 +241,15 @@ class Store:
     # --- athletes
 
     async def delete_athlete(self, athlete_id: str) -> None:
-        """Forget an athlete: their API key, activity index, Strava matches and import progress."""
+        """Forget an athlete: their API key, activity index, Strava matches, links and stubs, and import progress."""
         async with self.redis.pipeline(transaction=True) as pipe:
             pipe.delete(
-                _api_key_key(athlete_id), _activities_key(athlete_id), _strava_key(athlete_id), _import_key(athlete_id)
+                _api_key_key(athlete_id),
+                _activities_key(athlete_id),
+                _strava_key(athlete_id),
+                _links_key(athlete_id),
+                _stubs_key(athlete_id),
+                _import_key(athlete_id),
             )
             pipe.srem(CONNECTED_KEY, athlete_id)
             pipe.srem(RUNNING_IMPORTS_KEY, athlete_id)

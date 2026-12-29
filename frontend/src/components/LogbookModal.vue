@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The logbook over the map: every activity skintrackr knows of, newest first, whether or not it has a track or is
-// on the map, narrowed by its own filters (`settings.logbookFilters`) and a search. A row opens its entry
+// on the map (including those only Strava has, from intervals.icu's stubs or the athlete's Strava export), narrowed by its own filters (`settings.logbookFilters`) and a search. A row opens its entry
 // (`LogbookEntryDetail`); the entry shown is the URL's (`?logbook=<key>`), so the back button returns to the list.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NotebookText } from '@lucide/vue'
 import { api, type LogbookEntry } from '@/api'
-import { matchesLogbook, STATUS_LABELS } from '@/logbook'
+import { entryTitle, isStravaOnly, matchesLogbook, STATUS_LABELS, withLocalStart } from '@/logbook'
 import { formatDate, formatDistance, formatVert, settings, type LogbookStatus } from '@/settings'
 import { sportColor, sportLabel } from '@/sports'
 import LogbookEntryDetail from '@/components/LogbookEntryDetail.vue'
@@ -19,7 +19,7 @@ const props = defineProps<{
   /** The entry shown, or null for the list. */
   selectedKey: string | null
 }>()
-const emit = defineEmits<{ close: []; select: [key: string]; back: [] }>()
+const emit = defineEmits<{ close: []; select: [key: string]; back: []; uploaded: [key: string] }>()
 
 const entries = ref<LogbookEntry[] | null>(null)
 const error = ref('')
@@ -29,7 +29,7 @@ const shownCount = ref(PAGE)
 
 async function load(): Promise<void> {
   try {
-    entries.value = (await api.logbook()).entries
+    entries.value = (await api.logbook()).entries.map(withLocalStart)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   }
@@ -71,9 +71,17 @@ watch(end, (element, previous) => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
+// a track uploaded for an entry: the logbook reloads, and the entry may have a new key (an activity only Strava had
+// is now on intervals.icu)
+async function onUploaded(key: string): Promise<void> {
+  await load()
+  emit('uploaded', key)
+}
+
 /** The entry's badges: what it's missing. */
 function badges(entry: LogbookEntry): string[] {
   const shown: string[] = []
+  if (isStravaOnly(entry)) shown.push('Strava only')
   if (!entry.has_track) shown.push('No track')
   else if (!entry.on_map) shown.push('Not on map')
   if (!entry.strava_id) shown.push('No Strava')
@@ -88,7 +96,7 @@ function reset(): void {
 
 <template>
   <ModalCard label="logbook" :wide="!selected" @close="emit('close')">
-    <LogbookEntryDetail v-if="selectedKey && selected" :entry="selected" @back="emit('back')" />
+    <LogbookEntryDetail v-if="selectedKey && selected" :entry="selected" @back="emit('back')" @uploaded="onUploaded" />
     <PageCard v-else :icon="NotebookText" title="Logbook" :subtitle="subtitle" wide>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-else-if="selectedKey && entries" class="empty">
@@ -129,8 +137,8 @@ function reset(): void {
             <button type="button" @click="emit('select', entry.key)">
               <span class="dot" :style="{ background: sportColor(entry.type) }" />
               <span class="main">
-                <strong>{{ entry.name || sportLabel(entry.type) }}</strong>
-                <small>{{ formatDate(entry.start_date_local) }} · {{ sportLabel(entry.type) }}</small>
+                <strong>{{ entryTitle(entry) }}</strong>
+                <small>{{ formatDate(entry.start_date_local) }}<template v-if="entry.type"> · {{ sportLabel(entry.type) }}</template></small>
               </span>
               <span class="badges">
                 <span v-for="badge in badges(entry)" :key="badge" class="badge">{{ badge }}</span>

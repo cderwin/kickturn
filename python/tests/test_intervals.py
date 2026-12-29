@@ -125,6 +125,31 @@ def test_archive_streams_of_activity_without_streams(intervals: FakeIntervals) -
         asyncio.run(client.get_streams_json("i1", STREAM_TYPES))  # GPX export still needs them
 
 
+def test_upload_activity(intervals: FakeIntervals) -> None:
+    intervals.add_upload(["i50", "i51"])
+    ids = asyncio.run(intervals.client().upload_activity(ATHLETE_ID, "tour.gpx", b"<gpx/>", name="Dawn patrol"))
+    assert ids == ["i50", "i51"]
+    request = intervals.last("POST", f"/athlete/{ATHLETE_ID}/activities")
+    assert request.url.params["name"] == "Dawn patrol"
+    assert request.headers["Content-Type"].startswith("multipart/form-data")
+    request.read()
+    assert b'name="file"; filename="tour.gpx"' in request.content and b"<gpx/>" in request.content
+
+
+def test_upload_activity_already_uploaded(intervals: FakeIntervals) -> None:
+    intervals.add_upload([])
+    assert asyncio.run(intervals.client().upload_activity(ATHLETE_ID, "tour.fit", b"FIT")) == []
+    assert "name" not in intervals.last("POST", f"/athlete/{ATHLETE_ID}/activities").url.params
+
+
+def test_replace_activity_file(intervals: FakeIntervals) -> None:
+    intervals.add("POST", "/activity/i7/file", {})
+    asyncio.run(intervals.client().replace_activity_file("i7", "run.tcx", b"<tcx/>"))
+    request = intervals.last("POST", "/activity/i7/file")
+    request.read()
+    assert b'filename="run.tcx"' in request.content
+
+
 def test_export_activity_gpx(intervals: FakeIntervals) -> None:
     intervals.add_activity()
     client = intervals.client()

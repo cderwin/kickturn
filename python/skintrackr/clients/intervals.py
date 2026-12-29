@@ -13,7 +13,7 @@ from attrs import define, evolve, field, frozen
 
 from skintrackr.gpx import GpxMetadata, build_gpx
 from skintrackr.logging import get_logger
-from skintrackr.models import Activity, ActivitySummary, Athlete, Stream, StreamPoint, loads
+from skintrackr.models import Activity, ActivitySummary, Athlete, Stream, StreamPoint, UploadResponse, loads
 
 logger = get_logger(__name__)
 
@@ -206,6 +206,7 @@ class IntervalsClient:
         *,
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
+        files: Mapping[str, tuple[str, bytes]] | None = None,
     ) -> bytes:
         """Send a request to intervals.icu and return the response body.
 
@@ -214,6 +215,7 @@ class IntervalsClient:
             url: Absolute URL.
             params: Query parameters.
             headers: Extra headers. The API key, if any, is added automatically.
+            files: Files to send as `multipart/form-data`: form field -> (filename, contents).
 
         Raises:
             IntervalsError: The request failed or intervals.icu answered with a non-2xx status.
@@ -224,7 +226,7 @@ class IntervalsClient:
             if self.background:
                 await self.limiter.wait()
             try:
-                response = await self.http.request(method, url, params=params, headers=headers, auth=auth)
+                response = await self.http.request(method, url, params=params, headers=headers, files=files, auth=auth)
             except httpx.HTTPError as e:
                 if await self._retry(url, retries, str(e)):
                     retries += 1
@@ -276,6 +278,28 @@ class IntervalsClient:
         params = {"oldest": oldest.isoformat(), "fields": SUMMARY_FIELDS}
         body = await self.request("GET", f"{API_URL}/athlete/{athlete_id}/activities", params=params)
         return _decode(body, list[ActivitySummary])
+
+    async def upload_activity(self, athlete_id: str, filename: str, data: bytes, name: str = "") -> list[str]:
+        """Create activities on intervals.icu from a FIT, TCX or GPX file (optionally gzipped).
+
+        Args:
+            filename: The file's name; intervals.icu reads its format from the extension.
+            name: The activity's name; empty lets intervals.icu name it.
+
+        Returns:
+            The ids of the activities it created: none if it already had the file (it de-dupes by a hash of it),
+            several for a multisport file.
+        """
+        params = {"name": name} if name else None
+        body = await self.request(
+            "POST", f"{API_URL}/athlete/{athlete_id}/activities", params=params, files={"file": (filename, data)}
+        )
+        return [activity.id for activity in _decode(body, UploadResponse).activities if activity.id]
+
+    async def replace_activity_file(self, activity_id: str, filename: str, data: bytes) -> None:
+        """Replace an activity's recorded file with a FIT, TCX or GPX file (optionally gzipped), keeping its
+        intervals and custom fields."""
+        await self.request("POST", f"{API_URL}/activity/{activity_id}/file", files={"file": (filename, data)})
 
     async def get_activity_json(self, activity_id: str) -> bytes:
         """Fetch an activity, as intervals.icu's JSON."""

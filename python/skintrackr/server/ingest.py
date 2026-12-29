@@ -9,14 +9,17 @@
   `sync_window`: new and changed ones are ingested, deleted ones removed. Older changes need a Re-sync. An
   activity that fails to ingest (after the background client's retries) is skipped, and retried by the next sync.
 - `refresh_summaries`: rewrites indexed summaries from intervals.icu's list (`migrate refresh-summaries`).
+- `refresh_strava_stubs`: saves every Strava stub intervals.icu lists (`migrate strava-stubs`).
 - `match_strava`: pairs the athlete's activities with those in their Strava export (`skintrackr.strava`), which
   give them their Strava names: when it's uploaded, and again after every import, from the saved upload.
+- `add_track`: a track uploaded in the logbook for an activity without one, sent to intervals.icu and ingested.
 - `remove_activity` / `remove_athlete`: deleted activities, and disconnecting.
 - `schedule_tracks` / `build_tracks`: the athlete's map tracks (`tracks.pmtiles`), rebuilt in the background
   after their activities change, at most every `tracks_debounce`, from the `MAP_TRACKS_LIMIT` most recent tracks.
 
 Activities intervals.icu lists but doesn't serve through its API (`UNAVAILABLE_SOURCES`, synced from Strava)
-are skipped.
+aren't archived or indexed; their stubs are kept (`Store.save_strava_stubs`) for the logbook, by imports (all of
+them) and syncs (those in the window).
 """
 
 import asyncio
@@ -29,9 +32,10 @@ from skintrackr.clients.blob_store import BlobStore, strava_export_key, tracks_k
 from skintrackr.clients.intervals import UNAVAILABLE_SOURCES, IntervalsClient, IntervalsError
 from skintrackr.clients.store import Store
 from skintrackr.logging import get_logger
-from skintrackr.models import ActivitySummary, converter
+from skintrackr.logbook import INTERVALS
+from skintrackr.models import ActivitySummary, LogbookEntry, converter
 from skintrackr.server.services import Services
-from skintrackr.strava import StravaImport, match_activities, parse_activities
+from skintrackr.strava import StravaActivity, StravaImport, apply_links, match_activities, parse_activities
 from skintrackr.tracks import PMTILES_MEDIA_TYPE, MapTracks, build_pmtiles, map_track_ids
 
 logger = get_logger(__name__)
@@ -52,6 +56,10 @@ def _tracks_task(athlete_id: str) -> str:
 
 def _available(summaries: list[ActivitySummary]) -> list[ActivitySummary]:
     return [summary for summary in summaries if summary.source not in UNAVAILABLE_SOURCES]
+
+
+def _stubs(summaries: list[ActivitySummary]) -> list[ActivitySummary]:
+    return [summary for summary in summaries if summary.source in UNAVAILABLE_SOURCES]
 
 
 async def ingest_activity(
@@ -121,6 +129,7 @@ async def run_import(services: Services, athlete_id: str) -> None:
         listed = await intervals.list_activities(athlete_id, EPOCH)
         summaries = _available(listed)
         await store.save_activities(athlete_id, summaries)
+        await store.save_strava_stubs(athlete_id, _stubs(listed))
         listed_ids = {summary.id for summary in summaries}
         for activity in await store.activities(athlete_id):
             if activity.id not in listed_ids:  # deleted on intervals.icu
@@ -178,21 +187,76 @@ async def match_strava(services: Services, athlete_id: str, export: bytes | None
         StravaExportError: The upload isn't a Strava export's `activities.csv` (nothing is saved).
         botocore.exceptions.ClientError: Reading or saving the export failed.
     """
-    key = strava_export_key(athlete_id)
     if export is None:
-        saved = await services.blob_store.get(key)
-        if saved is None:
+        strava = await load_strava_export(services.blob_store, athlete_id)
+        if strava is None:
             return None
-        strava = await asyncio.to_thread(lambda: parse_activities(gzip.decompress(saved)))
     else:
         strava = await asyncio.to_thread(parse_activities, export)
-        await services.blob_store.put(key, gzip.compress(export), "text/csv", "gzip")
-    summaries = await services.store.activities(athlete_id)
+        await services.blob_store.put(strava_export_key(athlete_id), gzip.compress(export), "text/csv", "gzip")
+    summaries = apply_links(await services.store.activities(athlete_id), await services.store.strava_links(athlete_id))
     matches = match_activities(summaries, strava)
     await services.store.save_strava_matches(athlete_id, matches)
     result = StravaImport(strava_activities=len(strava), activities=len(summaries), matched=len(matches))
     logger.info("matched Strava export", extra={"athlete_id": athlete_id, **converter.unstructure(result)})
     return result
+
+
+class AlreadyUploadedError(Exception):
+    """intervals.icu already has the uploaded file (it de-dupes uploads), so it created no activity."""
+
+
+async def add_track(
+    services: Services, intervals: IntervalsClient, athlete_id: str, entry: LogbookEntry, filename: str, data: bytes
+) -> list[str]:
+    """Give a logbook entry without a track the one in an uploaded file (FIT, TCX or GPX, optionally gzipped).
+
+    An indexed activity (recorded without positions) has its file replaced on intervals.icu. An activity only Strava
+    has becomes a new one on intervals.icu, named as on Strava and linked to its Strava activity
+    (`Store.save_strava_link`), so the logbook shows it once, with the Strava name and link. Either way it's then
+    archived and indexed, and the map's tracks are rebuilt.
+
+    Returns:
+        The ids of the activities on intervals.icu with the track (several for a multisport file).
+
+    Raises:
+        AlreadyUploadedError: intervals.icu already has the file.
+        IntervalsError: Uploading or fetching it failed.
+        botocore.exceptions.ClientError: Archiving it failed.
+    """
+    context = {"athlete_id": athlete_id, "key": entry.key}
+    if entry.origin == INTERVALS:
+        await intervals.replace_activity_file(entry.intervals_id, filename, data)
+        activity_ids = [entry.intervals_id]
+    else:
+        activity_ids = await intervals.upload_activity(athlete_id, filename, data, name=entry.name)
+        if not activity_ids:
+            raise AlreadyUploadedError(f"intervals.icu already has {filename}")
+        if entry.strava_id:
+            await services.store.save_strava_link(athlete_id, activity_ids[0], entry.strava_id)
+    for activity_id in activity_ids:
+        await ingest_activity(services, intervals, athlete_id, activity_id)
+    logger.info("added a track", extra={**context, "activity_ids": activity_ids})
+    if entry.origin != INTERVALS:
+        try:
+            await match_strava(services, athlete_id)
+        except Exception as e:
+            # the track is in; the next import (or export upload) matches again
+            logger.error("error matching the Strava export", exc_info=e, extra=context)
+    return activity_ids
+
+
+async def load_strava_export(blob_store: BlobStore, athlete_id: str) -> list[StravaActivity] | None:
+    """The activities in an athlete's saved Strava export; None if there's none saved.
+
+    Raises:
+        StravaExportError, gzip.BadGzipFile: The saved export can't be read (it was read when it was uploaded).
+        botocore.exceptions.ClientError: Reading it failed.
+    """
+    saved = await blob_store.get(strava_export_key(athlete_id))
+    if saved is None:
+        return None
+    return await asyncio.to_thread(lambda: parse_activities(gzip.decompress(saved)))
 
 
 # --- map tracks
@@ -263,7 +327,9 @@ async def sync_athlete(services: Services, athlete_id: str, today: date | None =
         return
     oldest = (today or datetime.now(UTC).date()) - services.config.sync_window
     intervals = (await services.intervals_for(athlete_id)).in_background()
-    listed = {summary.id: summary for summary in _available(await intervals.list_activities(athlete_id, oldest))}
+    every_listed = await intervals.list_activities(athlete_id, oldest)
+    await services.store.save_strava_stubs(athlete_id, _stubs(every_listed), since=oldest.isoformat())
+    listed = {summary.id: summary for summary in _available(every_listed)}
     indexed = {
         activity.id: activity
         for activity in await services.store.activities(athlete_id)
@@ -305,6 +371,18 @@ async def refresh_summaries(store: Store, intervals: IntervalsClient, athlete_id
     changed = [summary for summary in listed if summary.id in indexed and indexed[summary.id] != summary]
     await store.save_activities(athlete_id, changed)
     return len(changed)
+
+
+async def refresh_strava_stubs(store: Store, intervals: IntervalsClient, athlete_id: str) -> int:
+    """Replace an athlete's Strava stubs with every one intervals.icu lists (`migrate strava-stubs`); returns how
+    many there are.
+
+    Raises:
+        IntervalsError: Listing activities failed.
+    """
+    stubs = _stubs(await intervals.list_activities(athlete_id, EPOCH))
+    await store.save_strava_stubs(athlete_id, stubs)
+    return len(stubs)
 
 
 async def sync_all(services: Services) -> None:

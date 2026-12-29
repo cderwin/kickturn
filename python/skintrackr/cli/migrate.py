@@ -12,11 +12,11 @@ import httpx
 from redis.asyncio import Redis
 
 from skintrackr.clients.blob_store import BlobStore, legacy_prefix
-from skintrackr.clients.intervals import HTTP_TIMEOUT, IntervalsError
+from skintrackr.clients.intervals import HTTP_TIMEOUT, IntervalsClient, IntervalsError
 from skintrackr.clients.store import NotFoundError, Store
 from skintrackr.config import BlobStorageConfig, Config
 from skintrackr.logging import configure_logging
-from skintrackr.server.ingest import build_tracks, refresh_summaries
+from skintrackr.server.ingest import build_tracks, refresh_strava_stubs, refresh_summaries
 from skintrackr.server.services import build_intervals
 
 # activities whose tracks are written at once by `build-tracks`
@@ -143,18 +143,46 @@ def refresh_summaries_command(athlete_ids: tuple[str, ...]) -> None:
     again for Strava exports (2026-11): `start_date` (UTC), which uploads are matched by, joined them too. One list
     request per athlete, paced like other background work; safe to re-run.
     """
+
+    async def refresh(store: Store, intervals: IntervalsClient, athlete_id: str) -> str:
+        return f"{await refresh_summaries(store, intervals, athlete_id)} summaries rewritten"
+
+    _for_each_athlete(athlete_ids, refresh)
+
+
+@migrate.command("strava-stubs")
+@click.option("--athlete", "athlete_ids", multiple=True, help="Only this athlete (repeatable; default: every connected one).")
+def strava_stubs_command(athlete_ids: tuple[str, ...]) -> None:
+    """Save every activity intervals.icu lists but doesn't serve (synced from Strava), for the logbook.
+
+    Written for the logbook (2026-12): imports and syncs used to drop these stubs; now they keep them in
+    `athlete:{id}:strava-stubs`, but syncs see only their window. One list request per athlete, paced like other
+    background work; safe to re-run.
+    """
+
+    async def refresh(store: Store, intervals: IntervalsClient, athlete_id: str) -> str:
+        return f"{await refresh_strava_stubs(store, intervals, athlete_id)} Strava stubs saved"
+
+    _for_each_athlete(athlete_ids, refresh)
+
+
+def _for_each_athlete(
+    athlete_ids: tuple[str, ...], action: Callable[[Store, IntervalsClient, str], Awaitable[str]]
+) -> None:
+    """Run `action` for each athlete given (default: every connected one) with a paced client using their API key,
+    echoing what it returns, or why it failed."""
     config = Config.from_env()
 
-    async def refresh(store: Store) -> None:
+    async def run(store: Store) -> None:
         async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as http:
             intervals = build_intervals(config, http).in_background()
             for athlete_id in list(athlete_ids) or await store.connected_athletes():
                 try:
                     client = intervals.with_api_key(await store.fetch_api_key(athlete_id))
-                    changed = await refresh_summaries(store, client, athlete_id)
+                    outcome = await action(store, client, athlete_id)
                 except (IntervalsError, NotFoundError) as e:
                     click.echo(f"{athlete_id}: failed: {e}")
                     continue
-                click.echo(f"{athlete_id}: {changed} summaries rewritten")
+                click.echo(f"{athlete_id}: {outcome}")
 
-    _with_store(config, refresh)
+    _with_store(config, run)

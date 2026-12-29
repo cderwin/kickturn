@@ -302,6 +302,104 @@ def test_logbook(client: TestClient, bucket: FakeBucket, redis_server: FakeServe
     assert entries[0]["source"] == "MANUAL"
 
 
+def test_logbook_lists_strava_stubs_and_export_rows(client: TestClient, bucket: FakeBucket, redis_server: FakeServer) -> None:
+    token = issue_api_token(redis_server)
+    row = ActivitySummary(id="i1", start_date="2024-01-15T08:30:00Z", start_date_local="2024-01-15T00:30:00")
+    stub = ActivitySummary(id="9003", start_date_local="2024-02-01T04:00:00", source="STRAVA")  # as intervals.icu lists it
+    with_store(redis_server, lambda s: s.save_activities(ATHLETE_ID, [row]))
+    with_store(redis_server, lambda s: s.save_strava_stubs(ATHLETE_ID, [stub]))
+    client.post(STRAVA_IMPORT, content=STRAVA_EXPORT, headers=session(token))  # i1 matches 9001
+
+    entries = client.get(LOGBOOK, headers=session(token)).json()["entries"]
+
+    assert [(e["key"], e["origin"], e["name"], e["strava_id"]) for e in entries] == [
+        ("9003", "intervals-stub", "Lift laps", "9003"),
+        ("strava:9002", "strava-export", "Tour, with a comma", "9002"),
+        ("i1", "intervals", "Dawn patrol", "9001"),
+    ]
+
+
+# --- uploading tracks in the logbook
+
+
+def upload(client: TestClient, token: str, key: str, filename: str = "tour.gpx", body: bytes = b"<gpx/>"):
+    return client.post(f"/api/logbook/{key}/track", params={"filename": filename}, content=body, headers=session(token))
+
+
+@pytest.fixture
+def logbook_token(client: TestClient, bucket: FakeBucket, redis_server: FakeServer) -> str:
+    """An athlete with an archived activity (i1, matched with Strava's 9001), a manual one without a track (i2),
+    and their Strava export (9002 and 9003 are only on Strava)."""
+    connect(redis_server)
+    token = issue_api_token(redis_server)
+    rows = [
+        ActivitySummary(id="i1", start_date="2024-01-15T08:30:00Z", start_date_local="2024-01-15T00:30:00"),
+        ActivitySummary(id="i2", type="Run", start_date="2024-03-01T08:00:00Z", start_date_local="2024-03-01T00:00:00", source="MANUAL"),
+    ]
+    with_store(redis_server, lambda s: s.save_activities(ATHLETE_ID, rows))
+    bucket.put(archive_keys(ATHLETE_ID, "i1").track)
+    client.post(STRAVA_IMPORT, content=STRAVA_EXPORT, headers=session(token))
+    return token
+
+
+def test_upload_track_for_an_activity_only_strava_has(
+    client: TestClient, intervals: FakeIntervals, logbook_token: str
+) -> None:
+    intervals.add_upload(["i50"])
+    # it started 2 hours from Strava's (a manual entry's time): the link, not the time, ties them
+    intervals.add_activity({**ACTIVITY, "id": "i50", "start_date": "2024-01-16T19:02:10Z", "start_date_local": "2024-01-16T11:02:10"})
+
+    response = upload(client, logbook_token, "strava:9002")
+
+    assert (response.status_code, response.json()) == (200, {"key": "i50", "activity_ids": ["i50"]})
+    assert intervals.last("POST", f"/athlete/{ATHLETE_ID}/activities").url.params["name"] == "Tour, with a comma"
+    entries = {e["key"]: e for e in client.get(LOGBOOK, headers=session(logbook_token)).json()["entries"]}
+    assert "strava:9002" not in entries
+    assert (entries["i50"]["name"], entries["i50"]["strava_id"], entries["i50"]["has_track"]) == ("Tour, with a comma", "9002", True)
+
+
+def test_upload_track_replaces_the_file_of_an_activity_without_one(
+    client: TestClient, intervals: FakeIntervals, logbook_token: str
+) -> None:
+    intervals.add("POST", "/activity/i2/file", {})
+    intervals.add_activity({**ACTIVITY, "id": "i2", "source": "MANUAL"})
+
+    response = upload(client, logbook_token, "i2", filename="C:\\tracks\\run.fit.gz", body=b"FIT")
+
+    assert (response.status_code, response.json()) == (200, {"key": "i2", "activity_ids": ["i2"]})
+    request = intervals.last("POST", "/activity/i2/file")
+    request.read()
+    assert b'filename="run.fit.gz"' in request.content
+    entries = {e["key"]: e for e in client.get(LOGBOOK, headers=session(logbook_token)).json()["entries"]}
+    assert entries["i2"]["has_track"] is True
+
+
+@pytest.mark.parametrize(
+    ("key", "filename", "body", "status", "message"),
+    [
+        ("strava:9002", "notes.txt", b"x", 400, "Choose a FIT, TCX or GPX file (optionally gzipped)."),
+        ("strava:9002", "tour.gpx", b"", 400, "The file is empty."),
+        ("strava:9002", "tour.gpx", b"<gpx/>", 409, "intervals.icu already has this file."),
+        ("strava:1234", "tour.gpx", b"<gpx/>", 404, "That activity isn't in your logbook."),
+        ("i1", "tour.gpx", b"<gpx/>", 409, "This activity already has a track."),
+        ("bad key!", "tour.gpx", b"<gpx/>", 400, "invalid logbook key"),
+    ],
+)
+def test_upload_track_refused(
+    client: TestClient, intervals: FakeIntervals, logbook_token: str, key: str, filename: str, body: bytes, status: int, message: str
+) -> None:
+    intervals.add_upload([])
+    response = upload(client, logbook_token, key, filename, body)
+    assert (response.status_code, response.json()) == (status, {"message": message})
+
+
+def test_upload_track_intervals_cant_read_it(client: TestClient, intervals: FakeIntervals, logbook_token: str) -> None:
+    intervals.add("POST", f"/athlete/{ATHLETE_ID}/activities", {"error": "bad file"}, status=422)
+    response = upload(client, logbook_token, "strava:9003")
+    assert response.status_code == 400
+    assert response.json()["message"].startswith("intervals.icu couldn't read the file.")
+
+
 @pytest.mark.parametrize(
     ("body", "message"),
     [
