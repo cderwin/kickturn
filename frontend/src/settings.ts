@@ -1,4 +1,4 @@
-// The viewer's settings (vert goal, units, map filters and base layer), kept in localStorage: per browser, and optional.
+// The viewer's settings (vert goal, units, map and logbook filters, base layer), kept in localStorage: per browser, and optional.
 import { reactive, watch } from 'vue'
 
 export type Units = 'ft' | 'm'
@@ -30,6 +30,22 @@ export interface CaltopoExport {
 
 export const DEFAULT_FOLDER_NAME = 'skintrackr exports'
 
+/** Which entries the logbook lists, by what they're missing. */
+export type LogbookStatus = 'all' | 'no-track' | 'no-strava' | 'off-map'
+
+/** The logbook's own filters (apart from the map's). */
+export interface LogbookFilters {
+  /** One activity type; empty lists every type. */
+  sport: string
+  /** One calendar year ("2025"); empty lists every year. */
+  year: string
+  status: LogbookStatus
+  /** Whether indoor and manual activities without a track are listed (they never have one). */
+  showIndoor: boolean
+}
+
+const LOGBOOK_STATUSES: LogbookStatus[] = ['all', 'no-track', 'no-strava', 'off-map']
+
 interface Settings {
   /** Yearly vert goal, in meters (shown in `units`). */
   goalM: number
@@ -40,6 +56,7 @@ interface Settings {
   /** How many activities were off the map (over its limit) when its warning was dismissed. */
   mapLimitDismissed: number
   caltopoExport: CaltopoExport
+  logbookFilters: LogbookFilters
 }
 
 const DEFAULTS: Settings = {
@@ -49,6 +66,7 @@ const DEFAULTS: Settings = {
   satellite: false,
   mapLimitDismissed: 0,
   caltopoExport: { mode: 'whole', folder: true, folderName: DEFAULT_FOLDER_NAME },
+  logbookFilters: { sport: '', year: '', status: 'all', showIndoor: false },
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -73,6 +91,15 @@ function loadCaltopoExport(saved: Partial<CaltopoExport> | undefined): CaltopoEx
   }
 }
 
+function loadLogbookFilters(saved: Partial<LogbookFilters> | undefined): LogbookFilters {
+  return {
+    sport: typeof saved?.sport === 'string' ? saved.sport : '',
+    year: typeof saved?.year === 'string' && /^\d{4}$/.test(saved.year) ? saved.year : '',
+    status: LOGBOOK_STATUSES.includes(saved?.status as LogbookStatus) ? (saved?.status as LogbookStatus) : 'all',
+    showIndoor: saved?.showIndoor === true,
+  }
+}
+
 function load(): Settings {
   try {
     const saved: Partial<Settings> = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
@@ -84,12 +111,14 @@ function load(): Settings {
       mapLimitDismissed:
         typeof saved.mapLimitDismissed === 'number' && saved.mapLimitDismissed > 0 ? saved.mapLimitDismissed : 0,
       caltopoExport: loadCaltopoExport(saved.caltopoExport),
+      logbookFilters: loadLogbookFilters(saved.logbookFilters),
     }
   } catch {
     return {
       ...DEFAULTS,
       mapFilters: { ...DEFAULTS.mapFilters, sports: [] },
       caltopoExport: { ...DEFAULTS.caltopoExport },
+      logbookFilters: { ...DEFAULTS.logbookFilters },
     }
   }
 }
@@ -139,4 +168,18 @@ export function formatDate(value: string): string {
     month: 'short',
     day: 'numeric',
   })
+}
+
+/** A local start (`YYYY-MM-DDTHH:MM:SS`) as a time of day in the browser's locale, e.g. "9:05 AM". */
+export function formatTime(value: string): string {
+  const [hour, minute] = value.slice(11, 16).split(':').map(Number)
+  if (hour === undefined || minute === undefined || Number.isNaN(hour) || Number.isNaN(minute)) return ''
+  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+}
+
+/** A duration in seconds, e.g. "2h 05m" or "45m". */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  return hours ? `${hours}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`
 }

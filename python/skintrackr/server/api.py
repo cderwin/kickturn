@@ -1,5 +1,5 @@
 """Authenticated activity API: GPX export, archiving, bulk imports, Strava exports, vert stats, the map's activities
-and tracks, and CalTopo exports of an area's tracks.
+and tracks, the logbook, and CalTopo exports of an area's tracks.
 
 Activities matched in the athlete's Strava export show Strava's names and ids (`apply_matches`); the index itself
 keeps intervals.icu's, which the sync compares with intervals.icu's list.
@@ -22,6 +22,7 @@ from litestar.params import FromPath, FromQuery
 from skintrackr.caltopo import CaltopoDocument, ExportTooLarge, export_lines, export_points
 from skintrackr.clients.blob_store import InvalidRangeError, tracks_key
 from skintrackr.clients.intervals import activity_gpx, merge_streams
+from skintrackr.logbook import logbook_entries
 from skintrackr.logging import get_logger
 from skintrackr.models import ActivitySummary, ExportPreview, TrackExportRequest, converter, loads
 from skintrackr.server.auth import authenticate_request
@@ -35,6 +36,7 @@ from skintrackr.tracks import (
     EXPORT_TRACKS_LIMIT,
     PMTILES_MEDIA_TYPE,
     BBox,
+    MapTracks,
     TrackFilters,
     area_track_ids,
     map_track_ids,
@@ -176,14 +178,31 @@ async def list_activities(request: Request, state: State) -> dict[str, Any]:
     services = get_services(state)
     info = await authenticate_request(request, services)
     with fail_with("failed to load activities", athlete_id=info.athlete_id):
-        activities = await services.store.activities(info.athlete_id)
-        tracks = map_track_ids(activities, await services.blob_store.track_activity_ids(info.athlete_id))
-        activities = apply_matches(activities, await services.store.strava_matches(info.athlete_id))
+        activities, _, tracks = await _indexed(services, info.athlete_id)
     return {
         "activities": converter.unstructure(activities),
         "on_map": tracks.included,
         "map_tracks_omitted": tracks.omitted,
     }
+
+
+@get("/api/logbook")
+async def logbook(request: Request, state: State) -> dict[str, Any]:
+    """Every activity skintrackr knows of for the athlete, newest first, whether or not it has a track or is on
+    the map: `{"entries": [LogbookEntry, ...]}`."""
+    services = get_services(state)
+    info = await authenticate_request(request, services)
+    with fail_with("failed to load the logbook", athlete_id=info.athlete_id):
+        activities, track_ids, tracks = await _indexed(services, info.athlete_id)
+    return {"entries": converter.unstructure(logbook_entries(activities, track_ids, tracks.included))}
+
+
+async def _indexed(services: Services, athlete_id: str) -> tuple[list[ActivitySummary], set[str], MapTracks]:
+    """An athlete's indexed activities (with Strava's names and ids), those with a track, and the map's tracks."""
+    activities = await services.store.activities(athlete_id)
+    track_ids = await services.blob_store.track_activity_ids(athlete_id)
+    tracks = map_track_ids(activities, track_ids)
+    return apply_matches(activities, await services.store.strava_matches(athlete_id)), track_ids, tracks
 
 
 @get("/api/tracks.pmtiles")
@@ -357,6 +376,7 @@ api_handlers = [
     strava_import,
     vert_stats,
     list_activities,
+    logbook,
     map_tracks,
     export_preview,
     export_tracks,

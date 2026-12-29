@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The card the map's modals are laid out in: icon, title and subtitle, then the modal's own content. With an
-// `aside` slot it's wider, in two columns (the aside on the right), down to one column on narrow screens.
+// `aside` slot it's wider, in two columns (the aside on the right), down to one column on narrow screens; `wide`
+// makes it as wide in one column.
 import type { Component } from 'vue'
 
 defineProps<{
@@ -8,11 +9,12 @@ defineProps<{
   icon: Component
   title: string
   subtitle: string
+  wide?: boolean
 }>()
 </script>
 
 <template>
-  <main class="card" :class="{ split: $slots.aside }">
+  <main class="card" :class="{ split: $slots.aside, wide }">
     <div class="primary">
       <div class="icon"><component :is="icon" :size="40" :stroke-width="1.75" /></div>
       <h1>{{ title }}</h1>
@@ -36,6 +38,10 @@ defineProps<{
   position: relative;
   z-index: 10;
   animation: slide-up 0.6s ease-out;
+}
+
+.card.wide {
+  max-width: 860px;
 }
 
 .card.split {

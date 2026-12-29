@@ -41,6 +41,7 @@ PERSIST = f"/api/activity/{ACTIVITY_ID}/persist"
 VERT = "/api/stats/vert"
 IMPORT = "/api/import"
 ACTIVITIES = "/api/activities"
+LOGBOOK = "/api/logbook"
 TRACKS = "/api/tracks.pmtiles"
 STRAVA_IMPORT = "/api/strava/import"
 # Strava activities 9001 (Jan 15, 2024, 8:30:00 AM UTC, "Dawn patrol"), 9002 and 9003
@@ -55,7 +56,7 @@ def request(client: TestClient, path: str, headers: dict[str, str] | None = None
 # --- authentication (shared by all routes)
 
 
-@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, TRACKS])
+@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, LOGBOOK, TRACKS])
 @pytest.mark.parametrize(
     ("headers", "status", "message"),
     [
@@ -72,19 +73,19 @@ def test_requires_valid_token(
     assert intervals.requests == []
 
 
-@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, TRACKS])
+@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, LOGBOOK, TRACKS])
 def test_rejects_expired_token(client: TestClient, path: str) -> None:
     token, _ = generate_jwt(ATHLETE_ID, SECRET, timedelta(hours=1), now=time.time() - 7200)
     assert request(client, path, bearer(token)).status_code == 403
 
 
-@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, TRACKS])
+@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, LOGBOOK, TRACKS])
 def test_rejects_token_signed_with_another_secret(client: TestClient, path: str) -> None:
     token, _ = generate_jwt(ATHLETE_ID, "f" * 64, timedelta(hours=1))
     assert request(client, path, bearer(token)).status_code == 403
 
 
-@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, TRACKS])
+@pytest.mark.parametrize("path", [EXPORT, PERSIST, VERT, IMPORT, STRAVA_IMPORT, ACTIVITIES, LOGBOOK, TRACKS])
 def test_rejects_revoked_token(client: TestClient, redis_server: FakeServer, path: str) -> None:
     token = issue_api_token(redis_server)
     assert client.post("/token/revoke", headers=bearer(token)).status_code == 200
@@ -279,6 +280,26 @@ def test_activities_show_strava_names_and_ids(client: TestClient, redis_server: 
     body = client.get(ACTIVITIES, headers=session(token)).json()
     shown = {a["id"]: (a["name"], a["strava_id"]) for a in body["activities"]}
     assert shown == {"i1": ("Dawn patrol", "9001"), "i2": ("Afternoon Run", "")}
+
+
+def test_logbook(client: TestClient, bucket: FakeBucket, redis_server: FakeServer) -> None:
+    rows = [
+        ActivitySummary(id="i1", name="Morning Skin", type="BackcountrySki", start_date="2024-01-15T08:30:00Z", start_date_local="2024-01-15T00:30:00"),
+        ActivitySummary(id="i2", name="Lifting", type="WeightTraining", start_date_local="2024-03-01T08:00:00", source="MANUAL"),
+    ]
+    with_store(redis_server, lambda s: s.save_activities(ATHLETE_ID, rows))
+    with_store(redis_server, lambda s: s.save_strava_matches(ATHLETE_ID, {"i1": StravaMatch(strava_id="9001", name="Dawn patrol")}))
+    bucket.put(archive_keys(ATHLETE_ID, "i1").track)
+
+    response = client.get(LOGBOOK, headers=session(issue_api_token(redis_server)))
+
+    assert response.status_code == 200
+    entries = response.json()["entries"]
+    assert [(e["key"], e["name"], e["strava_id"], e["has_track"], e["on_map"]) for e in entries] == [
+        ("i2", "Lifting", "", False, False),
+        ("i1", "Dawn patrol", "9001", True, True),
+    ]
+    assert entries[0]["source"] == "MANUAL"
 
 
 @pytest.mark.parametrize(

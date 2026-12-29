@@ -63,6 +63,7 @@ settings fail at startup (`ConfigError`).
 | `GET /api/import` | bearer | Import progress: `{"state": "idle"\|"running"\|"done"\|"failed", "activities", "tracks_done", "tracks_total", "skipped", "map_tracks_omitted", "error"}` |
 | `POST /api/strava/import` | bearer | The body: the `activities.csv` of the athlete's Strava export (up to 50 MB). Matches it with their activities, which then show Strava's names and ids (see [Strava exports](#strava-exports)); replaces an earlier upload. `{"strava_activities", "activities", "matched"}`; 400 if it isn't one |
 | `GET /api/activities` | bearer | For the map: `{"activities": [ActivitySummary, ...] (in no particular order), "on_map": [id, ...] (the ids in its tracks, newest first), "map_tracks_omitted"}` |
+| `GET /api/logbook` | bearer | Every activity skintrackr knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Built from the index, the archive's tracks and the Strava matches on each request; nothing is stored |
 | `GET /api/tracks.pmtiles` | bearer | The athlete's map tracks (PMTiles), whole or by HTTP `Range` (206), with an `ETag`; 404 before the first build |
 | `POST /api/activities/export/preview` | bearer | `{"bbox": [w, s, e, n], "sports", "date_from", "date_to"}` (the map's filters): the map tracks that meet the area, `{"activity_ids": [...] (newest first), "limit"}` |
 | `POST /api/activities/export` | bearer | The same, plus `"mode": "whole"\|"clip"`, `"folder"`, `"units"`, `"styles": {type: {"label", "color"}}` and `"stroke_width"`, and optionally `"activity_ids"` (chosen from the preview; they replace the filters' search): the tracks at full detail as a CalTopo GeoJSON download (`X-Track-Count`; see [CalTopo exports](#caltopo-exports)). 400 for an empty area, over 100 tracks or over 1M points |
@@ -178,6 +179,7 @@ skintrackr/
   models.py          attrs types for intervals.icu data, and the shared cattrs converter
   gpx.py             GPX 1.1 documents from activity streams
   vert.py            year-to-date vert from an athlete's activity index
+  logbook.py         the logbook's entries: every activity, with what it's missing (track, map, Strava link)
   tracks.py          map tracks: simplified track features, which go on the map, tippecanoe builds
   logging.py         JSON-lines logging; structured context via `extra=`
   clients/

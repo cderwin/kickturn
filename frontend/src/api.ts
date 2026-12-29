@@ -70,6 +70,35 @@ export interface MapActivities {
   map_tracks_omitted: number
 }
 
+/** One activity in the athlete's logbook, whether or not it has a track or is on the map. */
+export interface LogbookEntry {
+  /** Its id in the logbook: its intervals.icu id. */
+  key: string
+  /** Its Strava name, if it matched one in the athlete's Strava export; else intervals.icu's. */
+  name: string
+  /** intervals.icu's activity type, e.g. `BackcountrySki`. */
+  type: string
+  /** UTC start (ISO 8601); empty if unknown. */
+  start_date: string
+  /** Local start, YYYY-MM-DDTHH:MM:SS. */
+  start_date_local: string
+  distance: number
+  total_elevation_gain: number
+  moving_time: number
+  /** Where intervals.icu got it, e.g. `GARMIN_CONNECT` or `MANUAL`. */
+  source: string
+  /** Its intervals.icu id. */
+  intervals_id: string
+  /** Its Strava id, if known; else empty. */
+  strava_id: string
+  /** Its archive has a track (it was recorded with positions). */
+  has_track: boolean
+  /** Its track is on the map (among the MAP_TRACKS_LIMIT most recent). */
+  on_map: boolean
+  /** Where skintrackr knows it from. */
+  origin: 'intervals'
+}
+
 /** An area: [west, south, east, north], in degrees. */
 export type BBox = [number, number, number, number]
 
@@ -195,6 +224,8 @@ export const api = {
   importStatus: () => call<ImportStatus>('GET', '/api/import'),
   startImport: () => call<ImportStatus>('POST', '/api/import'),
   activities: () => call<MapActivities>('GET', '/api/activities'),
+  /** Every activity skintrackr knows of, newest first. */
+  logbook: () => call<{ entries: LogbookEntry[] }>('GET', '/api/logbook'),
   /** Match the athlete's activities with their Strava export (its `activities.csv`), for their Strava names. */
   stravaImport: (activitiesCsv: Blob) => call<StravaImport>('POST', '/api/strava/import', activitiesCsv),
   /** The tracks an export of an area would hold. */

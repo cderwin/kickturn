@@ -2,7 +2,8 @@
 // A full-page 3D terrain map (MapTiler Outdoor, or satellite imagery, on a terrain-RGB DEM), centered on the
 // Washington Cascades, with the athlete's activity tracks (their PMTiles archive) colored by sport. Clicking a track
 // opens its details; the filter panel narrows tracks by sport and date; the area button draws a box whose tracks
-// download for CalTopo. Settings and the season's stats open over it; the stats are in the URL (`/map?stats`).
+// download for CalTopo. Settings, the season's stats and the logbook open over it; the stats and the logbook are in
+// the URL (`/map?stats`, `/map?logbook`, and `/map?logbook=<key>` for one of its entries).
 // Signed out, it's behind the connect modal, which only connecting closes.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as maplibregl from 'maplibre-gl'
@@ -11,7 +12,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { Protocol } from 'pmtiles'
 import { useRoute, useRouter } from 'vue-router'
-import { ChartLine, Settings, SquareDashedMousePointer, X } from '@lucide/vue'
+import { ChartLine, NotebookText, Settings, SquareDashedMousePointer, X } from '@lucide/vue'
 import { api, SignedOutError, TRACKS_URL, useSignedIn, type ActivitySummary, type BBox, type MapActivities } from '@/api'
 import { AreaSelect } from '@/areaSelect'
 import { filterExpression, matches } from '@/mapFilters'
@@ -22,6 +23,7 @@ import ExportDialog from '@/components/ExportDialog.vue'
 import ConnectModal from '@/components/ConnectModal.vue'
 import FloatingButton from '@/components/FloatingButton.vue'
 import ImportNotice from '@/components/ImportNotice.vue'
+import LogbookModal from '@/components/LogbookModal.vue'
 import MapFilters from '@/components/MapFilters.vue'
 import SettingsPanel from '@/components/SettingsPanel.vue'
 import StatsModal from '@/components/StatsModal.vue'
@@ -67,21 +69,36 @@ const focusId = ref<string | null>(null)
 const filtersOpen = ref(false)
 const showSettings = ref(false)
 
-// the stats modal, open while the URL has `?stats`
+// the modals in the URL: the stats while it has `?stats`, the logbook while it has `?logbook` (`=<key>` for an entry)
+type UrlModal = 'stats' | 'logbook'
 const route = useRoute()
 const router = useRouter()
 const showStats = computed(() => 'stats' in route.query)
-function openStats(): void {
+const showLogbook = computed(() => 'logbook' in route.query)
+const logbookKey = computed(() => {
+  const key = route.query.logbook
+  return typeof key === 'string' && key ? key : null
+})
+function openModal(name: UrlModal): void {
   showSettings.value = false
   filtersOpen.value = false
   endArea()
-  void router.push({ query: { ...route.query, stats: null } })
+  void router.push({ query: { ...route.query, [name]: null } })
 }
-function closeStats(): void {
-  const { stats: _, ...query } = route.query
-  // opened from the map: going back closes it, so the browser's back button agrees; opened by its URL: drop `?stats`
+/** Leave the URL `query`: by going back if that's where the browser came from, so its back button agrees. */
+function leaveTo(query: typeof route.query): void {
   if (window.history.state?.back === router.resolve({ query }).fullPath) router.back()
   else void router.replace({ query })
+}
+function closeModal(name: UrlModal): void {
+  const { [name]: _, ...query } = route.query
+  leaveTo(query)
+}
+function selectLogbookEntry(key: string): void {
+  void router.push({ query: { ...route.query, logbook: key } })
+}
+function logbookBack(): void {
+  leaveTo({ ...route.query, logbook: null })
 }
 // after a download: how many tracks, for the import instructions shown briefly
 const downloaded = ref(0)
@@ -144,7 +161,9 @@ function scaleUnit(): 'imperial' | 'metric' {
 
 function closeOnEscape(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
-  if (showStats.value) closeStats()
+  if (showStats.value) closeModal('stats')
+  else if (logbookKey.value) logbookBack()
+  else if (showLogbook.value) closeModal('logbook')
   else if (showSettings.value) showSettings.value = false
   else if (filtersOpen.value) filtersOpen.value = false
   else if (areaMode.value) endArea()
@@ -450,9 +469,17 @@ onBeforeUnmount(() => {
   </template>
   <template v-if="signedIn">
     <FloatingButton side="left" label="Settings" @click="showSettings = true"><Settings /></FloatingButton>
-    <FloatingButton side="left" :offset="1" label="Season stats" @click="openStats"><ChartLine /></FloatingButton>
+    <FloatingButton side="left" :offset="1" label="Season stats" @click="openModal('stats')"><ChartLine /></FloatingButton>
+    <FloatingButton side="left" :offset="2" label="Logbook" @click="openModal('logbook')"><NotebookText /></FloatingButton>
     <SettingsPanel v-if="showSettings" @close="showSettings = false" @strava-imported="loadActivities" />
-    <StatsModal v-if="showStats" @close="closeStats" />
+    <StatsModal v-if="showStats" @close="closeModal('stats')" />
+    <LogbookModal
+      v-else-if="showLogbook"
+      :selected-key="logbookKey"
+      @close="closeModal('logbook')"
+      @select="selectLogbookEntry"
+      @back="logbookBack"
+    />
   </template>
   <Teleport v-if="candidates.length" :to="popupContent">
     <ActivityPopup :activities="candidates" :selected-id="selectedId" @select="selectedId = $event" />
