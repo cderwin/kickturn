@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from skintrackr.clients.intervals import (
+from kickturn.clients.intervals import (
     API_URL,
     STREAM_TYPES,
     SUMMARY_FIELDS,
@@ -16,7 +16,7 @@ from skintrackr.clients.intervals import (
     RateLimiter,
     merge_streams,
 )
-from skintrackr.models import Activity, Stream
+from kickturn.models import Activity, Stream
 from tests.conftest import ACTIVITY, ACTIVITY_ID, API_KEY, ATHLETE_ID, FakeIntervals, basic_auth_key, summary
 
 # --- requests

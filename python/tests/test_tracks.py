@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 from pmtiles.reader import MemorySource, Reader
 
-from skintrackr.models import ActivitySummary, Stream
-from skintrackr.tracks import (
+from kickturn.models import ActivitySummary, Stream
+from kickturn.tracks import (
     MAP_TRACKS_LIMIT,
     MAX_ZOOM,
     PREFILTER_MAX_TILES,
@@ -144,7 +144,7 @@ def test_build_pmtiles() -> None:
 
 
 def test_build_pmtiles_without_tippecanoe(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("skintrackr.tracks.TIPPECANOE", "tippecanoe-that-does-not-exist")
+    monkeypatch.setattr("kickturn.tracks.TIPPECANOE", "tippecanoe-that-does-not-exist")
     with pytest.raises(TrackBuildError, match="isn't installed"):
         asyncio.run(build_pmtiles([b"{}"]))
 
@@ -156,7 +156,7 @@ def test_build_pmtiles_cancelled_stops_tippecanoe(tmp_path: Path, monkeypatch: p
     slow = tmp_path / "slow-tippecanoe"
     slow.write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 30\n")
     slow.chmod(0o755)
-    monkeypatch.setattr("skintrackr.tracks.TIPPECANOE", str(slow))
+    monkeypatch.setattr("kickturn.tracks.TIPPECANOE", str(slow))
 
     async def run() -> None:
         task = asyncio.create_task(build_pmtiles([b"{}"]))

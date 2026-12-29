@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One logbook entry in full: what skintrackr knows of the activity, what it's missing, and its links. An entry
+// One logbook entry in full: what kickturn knows of the activity, what it's missing, and its links. An entry
 // without a track takes one here: a file uploaded to intervals.icu (`api.uploadTrack`).
 import { computed, ref } from 'vue'
 import { ArrowLeft, Download, ExternalLink, NotebookText, Upload } from '@lucide/vue'
@@ -104,10 +104,10 @@ const source = computed(() => {
       <h2>Add a track</h2>
       <p v-if="isStravaOnly(entry)">
         Upload its recording (a FIT, TCX or GPX file) to intervals.icu: it becomes an activity there, named as on
-        Strava, and skintrackr archives it and draws it on the map. Strava isn't changed.
+        Strava, and Kickturn archives it and draws it on the map. Strava isn't changed.
       </p>
       <p v-else>
-        Upload its recording (a FIT, TCX or GPX file) to replace this activity's file on intervals.icu; skintrackr then
+        Upload its recording (a FIT, TCX or GPX file) to replace this activity's file on intervals.icu; Kickturn then
         archives it again and draws it on the map.
       </p>
       <div class="upload-row">

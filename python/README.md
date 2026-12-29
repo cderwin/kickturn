@@ -1,4 +1,4 @@
-# skintrackr server
+# kickturn server
 
 The Python backend: archives athletes' [intervals.icu](https://intervals.icu) activities to S3-compatible storage
 and keeps them in sync, with encrypted API key storage in Redis, a JWT-authenticated API, GPX export and season
@@ -14,13 +14,13 @@ From the repository root (or the plain `uv run ...` commands in this directory):
 
 ```sh
 just py-sync    # uv sync: install, including dev tools
-just py-serve   # uv run skintrackr serve, with ../.env loaded, against `just deps-up`'s Redis and SeaweedFS (0.0.0.0:8080)
-just py-cli     # uv run skintrackr ..., likewise
+just py-serve   # uv run kickturn serve, with ../.env loaded, against `just deps-up`'s Redis and SeaweedFS (0.0.0.0:8080)
+just py-cli     # uv run kickturn ..., likewise
 just py-test    # uv run pytest
 just py-check   # uv run ty check
 ```
 
-`uv run skintrackr migrate --help` lists the data migrations (see [Migrations](#migrations)).
+`uv run kickturn migrate --help` lists the data migrations (see [Migrations](#migrations)).
 
 The map's tracks are built with [tippecanoe](https://github.com/felt/tippecanoe) (2.79.0, the version the Dockerfile
 builds), which isn't a Python package: install it with `brew install tippecanoe`. Without it, everything else works,
@@ -39,7 +39,7 @@ map rebuilds log an error, and the test that runs it is skipped (CI always runs 
 | `SYNC_WINDOW_DAYS` | no | `30` | How far back each sync looks, by activity start date |
 | `INTERVALS_RATE_LIMIT_15MIN`, `INTERVALS_RATE_LIMIT_DAILY` | no | `6250`, `50000` | intervals.icu request budgets, until responses report the limits |
 | `DEBUG_INTERVALS_RESPONSE_BODY` | no | `false` | Save every intervals.icu response body to `.request-debug-*.log` in the working directory |
-| `SKINTRACKR_FRONTEND_DIR` | no | `../frontend/dist` | The frontend build to serve (`just web-build`) |
+| `KICKTURN_FRONTEND_DIR` | no | `../frontend/dist` | The frontend build to serve (`just web-build`) |
 
 There are no app-wide intervals.icu credentials: each athlete connects with their own API key. Missing or invalid
 settings fail at startup (`ConfigError`).
@@ -63,7 +63,7 @@ settings fail at startup (`ConfigError`).
 | `GET /api/import` | bearer | Import progress: `{"state": "idle"\|"running"\|"done"\|"failed", "activities", "tracks_done", "tracks_total", "skipped", "map_tracks_omitted", "error"}` |
 | `POST /api/strava/import` | bearer | The body: the `activities.csv` of the athlete's Strava export (up to 50 MB). Matches it with their activities, which then show Strava's names and ids (see [Strava exports](#strava-exports)); replaces an earlier upload. `{"strava_activities", "activities", "matched"}`; 400 if it isn't one |
 | `GET /api/activities` | bearer | For the map: `{"activities": [ActivitySummary, ...] (in no particular order), "on_map": [id, ...] (the ids in its tracks, newest first), "map_tracks_omitted"}` |
-| `GET /api/logbook` | bearer | Every activity skintrackr knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Also the activities only Strava has: intervals.icu's Strava stubs and the Strava export's unmatched activities (see [Logbook](#logbook)). Built on each request |
+| `GET /api/logbook` | bearer | Every activity kickturn knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Also the activities only Strava has: intervals.icu's Strava stubs and the Strava export's unmatched activities (see [Logbook](#logbook)). Built on each request |
 | `POST /api/logbook/{key}/track?filename=...` | bearer | The body: a FIT, TCX or GPX file (optionally gzipped; up to 25 MB) for a logbook entry without a track, sent to intervals.icu (see [Logbook](#logbook)): `{"key", "activity_ids"}` (the entry's key from now on, and the activities with the track). 400 for another kind of file or one intervals.icu can't read, 404 for an unknown key, 409 if it has a track or intervals.icu already has the file |
 | `GET /api/tracks.pmtiles` | bearer | The athlete's map tracks (PMTiles), whole or by HTTP `Range` (206), with an `ETag`; 404 before the first build |
 | `POST /api/activities/export/preview` | bearer | `{"bbox": [w, s, e, n], "sports", "date_from", "date_to"}` (the map's filters): the map tracks that meet the area, `{"activity_ids": [...] (newest first), "limit"}` |
@@ -128,7 +128,7 @@ is written to intervals.icu.
 
 ### Logbook
 
-`GET /api/logbook` (`logbook.py`) lists every activity skintrackr knows of, built on each request: the index's
+`GET /api/logbook` (`logbook.py`) lists every activity kickturn knows of, built on each request: the index's
 (`origin: intervals`, with `has_track` and `on_map`), the Strava stubs (`intervals-stub`; each takes the name, type
 and numbers of the export's activity with its Strava id, unless an indexed activity has that Strava id or starts
 within 10 minutes of it, in which case it's left out as the same activity), and the export's activities that
@@ -179,13 +179,13 @@ Pages never wait or retry. Usage is kept in memory, so a restart resets the coun
 
 ## Migrations
 
-`skintrackr migrate <name>` runs a one-off data migration (`cli/migrate.py`). Migrations stay in the code after
+`kickturn migrate <name>` runs a one-off data migration (`cli/migrate.py`). Migrations stay in the code after
 they've run, so they can be re-run or read later; they may be cleaned up in the distant future. Each reads its
 settings from the environment and asks for confirmation unless given `--yes`.
 
 | Migration | |
 | --- | --- |
-| `intervals-reset` | The move to intervals.icu (2026-11): deletes everything in the bucket and every skintrackr key in Redis (keys matching `APP_KEY_PATTERNS`; other keys are left alone). Safe to re-run. |
+| `intervals-reset` | The move to intervals.icu (2026-11): deletes everything in the bucket and every kickturn key in Redis (keys matching `APP_KEY_PATTERNS`; other keys are left alone). Safe to re-run. |
 | `build-tracks [--athlete ID ...]` | The activity map (2026-11): writes `track.geojson.gz` for every archived activity from its streams, then builds each athlete's `tracks.pmtiles` (every connected athlete, or those given). Rewrites them all, so it's safe to re-run, e.g. after changing how tracks are simplified. Needs tippecanoe. |
 | `refresh-summaries [--athlete ID ...]` | Strava links and exports (2026-11): rewrites each indexed activity's summary from intervals.icu's activity list where it differs, which fills in the new `strava_id` and `start_date` (UTC; Strava exports are matched by it). intervals.icu matches activities with Strava's after they're archived, so the archive may lack the Strava id. One list request per athlete (every connected one, or those given); activities not yet indexed are left to imports and syncs. Safe to re-run. |
 | `strava-stubs [--athlete ID ...]` | The logbook (2026-12): saves every activity intervals.icu lists but doesn't serve (synced from Strava) in `athlete:{id}:strava-stubs`, which imports and syncs used to drop (syncs only see their window). One list request per athlete; safe to re-run. |
@@ -194,7 +194,7 @@ settings from the environment and asks for confirmation unless given `--yes`.
 ## Layout
 
 ```
-skintrackr/
+kickturn/
   config.py          Config and BlobStorageConfig, from the environment
   crypto.py          JWTs (PyJWT, HS256) and NaCl secretbox encryption (PyNaCl)
   models.py          attrs types for intervals.icu data, and the shared cattrs converter
@@ -224,7 +224,7 @@ intervals.icu requests go only through `IntervalsClient`, Redis only through `St
 ## Stored formats
 
 What's stored or handed out must stay readable by later versions (tests pin them with fixed fixtures in
-`tests/test_crypto.py` and `tests/test_gpx.py`); a change to any of them ships with a `skintrackr migrate`
+`tests/test_crypto.py` and `tests/test_gpx.py`); a change to any of them ships with a `kickturn migrate`
 subcommand:
 
 - **Redis keys:** listed in `clients/store.py`; API keys are stored as `athlete:{id}:intervals-key`.

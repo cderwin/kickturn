@@ -4,11 +4,11 @@ import pytest
 from fakeredis import FakeServer
 from litestar.testing import TestClient
 
-from skintrackr.clients.blob_store import archive_keys
-from skintrackr.crypto import verify_jwt
-from skintrackr.models import ActivitySummary
-from skintrackr.server.auth import SESSION_COOKIE
-from skintrackr.server.connect import INVALID_KEY_MESSAGE
+from kickturn.clients.blob_store import archive_keys
+from kickturn.crypto import verify_jwt
+from kickturn.models import ActivitySummary
+from kickturn.server.auth import SESSION_COOKIE
+from kickturn.server.connect import INVALID_KEY_MESSAGE
 from tests.conftest import (
     API_KEY,
     ATHLETE_ID,

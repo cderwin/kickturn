@@ -96,7 +96,7 @@ export interface LogbookEntry {
   /** Its track is on the map (among the MAP_TRACKS_LIMIT most recent). */
   on_map: boolean
   /**
-   * Where skintrackr knows it from: its index (`intervals`), intervals.icu's stubs of activities synced from Strava,
+   * Where kickturn knows it from: its index (`intervals`), intervals.icu's stubs of activities synced from Strava,
    * which it doesn't serve (`intervals-stub`), or only the athlete's Strava export (`strava-export`).
    */
   origin: 'intervals' | 'intervals-stub' | 'strava-export'
@@ -227,7 +227,7 @@ export const api = {
   importStatus: () => call<ImportStatus>('GET', '/api/import'),
   startImport: () => call<ImportStatus>('POST', '/api/import'),
   activities: () => call<MapActivities>('GET', '/api/activities'),
-  /** Every activity skintrackr knows of, newest first. */
+  /** Every activity kickturn knows of, newest first. */
   logbook: () => call<{ entries: LogbookEntry[] }>('GET', '/api/logbook'),
   /** Add a track (a FIT, TCX or GPX file) to a logbook entry without one, through intervals.icu; answers with the
    * entry's key from now on. */
@@ -245,7 +245,7 @@ export const api = {
   exportTracks: async (request: TrackExportRequest): Promise<ExportFile> => {
     const response = await send('POST', '/api/activities/export', request)
     const count = Number(response.headers.get('X-Track-Count') ?? 0)
-    return { ...(await download(response, 'skintrackr-tracks.json')), count }
+    return { ...(await download(response, 'kickturn-tracks.json')), count }
   },
   /** The map tracks' version (their ETag, which every rebuild changes); null before the athlete has any. */
   tracksVersion: async (): Promise<string | null> => {

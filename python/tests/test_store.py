@@ -4,10 +4,10 @@ from typing import Any
 
 import pytest
 
-from skintrackr.clients.store import NotFoundError, Store
-from skintrackr.crypto import TokenClaims, decrypt
-from skintrackr.models import ActivitySummary, ImportStatus
-from skintrackr.strava import StravaMatch
+from kickturn.clients.store import NotFoundError, Store
+from kickturn.crypto import TokenClaims, decrypt
+from kickturn.models import ActivitySummary, ImportStatus
+from kickturn.strava import StravaMatch
 from tests.conftest import API_KEY, ATHLETE_ID, SECRET
 
 OTHER_ATHLETE = "i9999"

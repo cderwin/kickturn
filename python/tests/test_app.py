@@ -4,10 +4,10 @@ import pytest
 from fakeredis import FakeServer
 from litestar.testing import TestClient
 
-from skintrackr.config import Config
-from skintrackr.models import ImportStatus
-from skintrackr.server.app import create_app
-from skintrackr.server.ingest import SYNC_TASK
+from kickturn.config import Config
+from kickturn.models import ImportStatus
+from kickturn.server.app import create_app
+from kickturn.server.ingest import SYNC_TASK
 from tests.conftest import (
     ASSET_PATH,
     ATHLETE_ID,

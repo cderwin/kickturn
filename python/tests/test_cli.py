@@ -5,10 +5,10 @@ import pytest
 from click.testing import CliRunner, Result
 from fakeredis import FakeServer
 
-from skintrackr.cli import migrate as migrate_module
-from skintrackr.cli.main import main
-from skintrackr.clients.blob_store import archive_keys, tracks_key
-from skintrackr.models import ActivitySummary
+from kickturn.cli import migrate as migrate_module
+from kickturn.cli.main import main
+from kickturn.clients.blob_store import archive_keys, tracks_key
+from kickturn.models import ActivitySummary
 from tests.conftest import (
     ACTIVITY,
     ATHLETE_ID,
@@ -116,7 +116,7 @@ def test_intervals_reset_deletes_everything(reset_env: FakeBucket, redis_server:
 
     declined = reset("n\n")
     assert declined.exit_code == 1
-    assert "2 objects; redis: 2 skintrackr keys" in declined.output
+    assert "2 objects; redis: 2 kickturn keys" in declined.output
     assert len(reset_env.keys()) == 2
 
     result = reset("y\n")
@@ -150,7 +150,7 @@ def test_build_tracks_backfills_tracks_and_builds_the_map(
     async def fake_build(features: list[bytes]) -> bytes:
         return b"PMTiles %d" % len(features)
 
-    monkeypatch.setattr("skintrackr.server.ingest.build_pmtiles", fake_build)
+    monkeypatch.setattr("kickturn.server.ingest.build_pmtiles", fake_build)
     connect(redis_server)
     archive_activity(reset_env, "i1", STREAMS)
     archive_activity(reset_env, "i2", [s for s in STREAMS if s["type"] != "latlng"])  # indoor

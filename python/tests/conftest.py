@@ -19,15 +19,15 @@ from fakeredis import FakeAsyncRedis, FakeServer
 from litestar.testing import TestClient
 from moto import mock_aws
 
-from skintrackr.clients.blob_store import BlobStore
-from skintrackr.clients.intervals import IntervalsClient, RateLimiter
-from skintrackr.clients.store import Store
-from skintrackr.config import BlobStorageConfig, Config
-from skintrackr.crypto import generate_jwt
-from skintrackr.server.app import create_app
-from skintrackr.server.auth import SESSION_COOKIE
-from skintrackr.server.services import Services
-from skintrackr.tracks import build_pmtiles, encode_feature
+from kickturn.clients.blob_store import BlobStore
+from kickturn.clients.intervals import IntervalsClient, RateLimiter
+from kickturn.clients.store import Store
+from kickturn.config import BlobStorageConfig, Config
+from kickturn.crypto import generate_jwt
+from kickturn.server.app import create_app
+from kickturn.server.auth import SESSION_COOKIE
+from kickturn.server.services import Services
+from kickturn.tracks import build_pmtiles, encode_feature
 
 SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 ATHLETE_ID = "i4242"
@@ -171,7 +171,7 @@ class FakeIntervals:
 class FakeBucket:
     """An in-memory S3 bucket (moto), with a BlobStore on it."""
 
-    NAME = "skintrackr-test"
+    NAME = "kickturn-test"
 
     def __init__(self) -> None:
         self.s3 = boto3.client("s3", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
@@ -293,7 +293,7 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-INDEX_HTML = "<!DOCTYPE html><title>skintrackr</title><div id=app></div>"
+INDEX_HTML = "<!DOCTYPE html><title>kickturn</title><div id=app></div>"
 ASSET_PATH = "assets/index-abc123.js"
 
 

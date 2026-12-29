@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 from fakeredis import FakeServer
 
-from skintrackr.clients.blob_store import archive_keys, strava_export_key, tracks_key
-from skintrackr.clients.intervals import IntervalsError
-from skintrackr.config import Config
-from skintrackr.models import ActivitySummary, ImportStatus, loads
-from skintrackr.server.ingest import (
+from kickturn.clients.blob_store import archive_keys, strava_export_key, tracks_key
+from kickturn.clients.intervals import IntervalsError
+from kickturn.config import Config
+from kickturn.models import ActivitySummary, ImportStatus, loads
+from kickturn.server.ingest import (
     RECONNECT_MESSAGE,
     build_tracks,
     match_strava,
@@ -26,8 +26,8 @@ from skintrackr.server.ingest import (
     sync_all,
     sync_athlete,
 )
-from skintrackr.strava import StravaExportError, StravaImport, StravaMatch
-from skintrackr.tracks import TrackBuildError, map_track_ids
+from kickturn.strava import StravaExportError, StravaImport, StravaMatch
+from kickturn.tracks import TrackBuildError, map_track_ids
 from tests.conftest import (
     ACTIVITY,
     ATHLETE_ID,
@@ -258,7 +258,7 @@ class FakeTiles:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.builds: list[list[str]] = []
         self.error: Exception | None = None
-        monkeypatch.setattr("skintrackr.server.ingest.build_pmtiles", self.build)
+        monkeypatch.setattr("kickturn.server.ingest.build_pmtiles", self.build)
 
     async def build(self, features: list[bytes]) -> bytes:
         self.builds.append([json.loads(feature)["properties"]["id"] for feature in features])
@@ -273,7 +273,7 @@ def tiles(monkeypatch: pytest.MonkeyPatch) -> FakeTiles:
 
 
 def limit_map_tracks(monkeypatch: pytest.MonkeyPatch, limit: int) -> None:
-    monkeypatch.setattr("skintrackr.server.ingest.map_track_ids", functools.partial(map_track_ids, limit=limit))
+    monkeypatch.setattr("kickturn.server.ingest.map_track_ids", functools.partial(map_track_ids, limit=limit))
 
 
 def seed_tracks(bucket: FakeBucket, redis_server: FakeServer, days: dict[str, str]) -> None:
@@ -297,7 +297,7 @@ def test_build_tracks_from_the_most_recent_and_warns_when_limited(
     limit_map_tracks(monkeypatch, 2)
     services = make_services(config, intervals, bucket, redis_server)
 
-    with caplog.at_level(logging.WARNING, logger="skintrackr.server.ingest"):
+    with caplog.at_level(logging.WARNING, logger="kickturn.server.ingest"):
         tracks = asyncio.run(build_tracks(services.store, services.blob_store, ATHLETE_ID))
 
     assert (tracks.included, tracks.omitted) == (["i2", "i3"], 1)
@@ -320,7 +320,7 @@ def test_build_tracks_under_the_limit_doesnt_warn(
 ) -> None:
     seed_tracks(bucket, redis_server, {"i1": "2024-03-01"})
     services = make_services(config, intervals, bucket, redis_server)
-    with caplog.at_level(logging.WARNING, logger="skintrackr.server.ingest"):
+    with caplog.at_level(logging.WARNING, logger="kickturn.server.ingest"):
         asyncio.run(build_tracks(services.store, services.blob_store, ATHLETE_ID))
     assert tiles.builds == [["i1"]]
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

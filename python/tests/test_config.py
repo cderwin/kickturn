@@ -2,8 +2,8 @@ from datetime import timedelta
 
 import pytest
 
-from skintrackr.clients.intervals import DEFAULT_LIMITS
-from skintrackr.config import DEFAULT_BUCKET_NAME, DEFAULT_S3_ENDPOINT, BlobStorageConfig, Config, ConfigError
+from kickturn.clients.intervals import DEFAULT_LIMITS
+from kickturn.config import DEFAULT_BUCKET_NAME, DEFAULT_S3_ENDPOINT, BlobStorageConfig, Config, ConfigError
 from tests.conftest import SECRET
 
 ENV = {

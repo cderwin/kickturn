@@ -1,6 +1,6 @@
 # CalTopo's GeoJSON format
 
-How [CalTopo](https://caltopo.com) represents map objects in GeoJSON, so skintrackr can export tracks that import
+How [CalTopo](https://caltopo.com) represents map objects in GeoJSON, so kickturn can export tracks that import
 cleanly. CalTopo doesn't publish this format. These notes (2026-11-20) come from four sources, and each claim is
 marked with where it came from:
 
@@ -103,7 +103,7 @@ elevation out costs little, but writing zeros for missing elevation would put a 
   part (import test). Write separate `LineString`s instead.
 - Markers always have 4 values, `[lon, lat, 0, 0]`.
 
-So a full-detail skintrackr track is a `Shape` whose `LineString` has `[lon, lat, ele, time]` points. That's
+So a full-detail kickturn track is a `Shape` whose `LineString` has `[lon, lat, ele, time]` points. That's
 the same as a track recorded in CalTopo or imported from a GPX with times.
 
 ### Folders (export)
@@ -170,7 +170,7 @@ little sluggish while loading, and smooth afterwards to pan and inspect lines. A
 GeoJSON never reached the import dialog, and CalTopo says very large imports can freeze the map, so the ceiling
 lies somewhere between 50 and 125 MB.
 
-## The file skintrackr should write
+## The file kickturn should write
 
 A file shaped like one CalTopo exported itself, which imports with its folder, styles, elevations and times
 (import test):
@@ -178,7 +178,7 @@ A file shaped like one CalTopo exported itself, which imports with its folder, s
 ```json
 {"type": "FeatureCollection", "features": [
   {"type": "Feature", "id": "6f0c1b9e-6c0e-4c1e-9a53-2d2c8f3e7a10", "geometry": null,
-   "properties": {"class": "Folder", "title": "skintrackr exports", "visible": true, "labelVisible": true}},
+   "properties": {"class": "Folder", "title": "kickturn exports", "visible": true, "labelVisible": true}},
   {"type": "Feature", "id": "c2a0a3f4-2b8e-4f5d-8f6e-0e7b5d1c9a22",
    "geometry": {"type": "LineString", "coordinates": [[-121.423528, 47.445607, 959, 1738512074000],
                                                       [-121.423524, 47.445611, 959, 1738512075000]]},
@@ -213,7 +213,7 @@ They hold real tracks too, so they also stay out of the repository.
 
 ## The API (not used)
 
-skintrackr hands the athlete a file to import, rather than writing into their maps. A direct push would use
+kickturn hands the athlete a file to import, rather than writing into their maps. A direct push would use
 CalTopo's unofficial API (library). For the record:
 
 - **Credentials**: an account id, a credential id and a base64 key, from an offline activation

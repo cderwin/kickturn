@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 
-from skintrackr.logbook import logbook_entries
-from skintrackr.models import ActivitySummary, LogbookEntry
-from skintrackr.strava import StravaActivity
+from kickturn.logbook import logbook_entries
+from kickturn.models import ActivitySummary, LogbookEntry
+from kickturn.strava import StravaActivity
 
 
 def test_entries_newest_first_with_track_and_map_flags() -> None:

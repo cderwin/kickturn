@@ -9,11 +9,11 @@ import pytest
 from fakeredis import FakeServer
 from litestar.testing import TestClient
 
-from skintrackr.clients.blob_store import archive_keys, strava_export_key, tracks_key
-from skintrackr.crypto import generate_jwt
-from skintrackr.models import ActivitySummary, Stream, loads
-from skintrackr.strava import StravaMatch
-from skintrackr.tracks import track_feature
+from kickturn.clients.blob_store import archive_keys, strava_export_key, tracks_key
+from kickturn.crypto import generate_jwt
+from kickturn.models import ActivitySummary, Stream, loads
+from kickturn.strava import StravaMatch
+from kickturn.tracks import track_feature
 from tests.conftest import (
     ACTIVITY,
     ACTIVITY_ID,
@@ -492,7 +492,7 @@ def export_body(**fields: Any) -> dict[str, Any]:
         "date_from": 20240101,
         "date_to": 20251231,
         "mode": "whole",
-        "folder": "skintrackr exports",
+        "folder": "kickturn exports",
         "units": "ft",
         "styles": {"BackcountrySki": {"label": "Backcountry ski", "color": "#e11d48"}},
         "stroke_width": 3,
@@ -535,10 +535,10 @@ def test_export_area_whole(client: TestClient, bucket: FakeBucket, redis_server:
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/geo+json"
     today = datetime.now(UTC).date().isoformat()
-    assert response.headers["content-disposition"] == f'attachment; filename="skintrackr-tracks-{today}.json"'
+    assert response.headers["content-disposition"] == f'attachment; filename="kickturn-tracks-{today}.json"'
     assert response.headers["x-track-count"] == "2"
     folder, *lines = response.json()["features"]
-    assert folder["properties"] == {"class": "Folder", "title": "skintrackr exports", "visible": True, "labelVisible": True}
+    assert folder["properties"] == {"class": "Folder", "title": "kickturn exports", "visible": True, "labelVisible": True}
     assert [line["properties"]["title"] for line in lines] == ["2025-01-10 Tour i1", "2025-02-20 Tour i2"]  # oldest first
     first = lines[0]
     assert first["properties"]["folderId"] == folder["id"]
@@ -598,7 +598,7 @@ def test_export_area_refused(
 ) -> None:
     archive_tours(bucket, redis_server)
     if limit:
-        monkeypatch.setattr(f"skintrackr.server.api.{limit}", 2)
+        monkeypatch.setattr(f"kickturn.server.api.{limit}", 2)
     response = client.post(EXPORT_AREA, json=export_body(**body), headers=bearer(issue_api_token(redis_server)))
     assert (response.status_code, response.json()) == (400, {"message": message})
 
@@ -631,7 +631,7 @@ def test_export_area_chosen_tracks_refused(
     ids: list[str], message: str | None,
 ) -> None:
     archive_tours(bucket, redis_server)
-    monkeypatch.setattr("skintrackr.server.api.EXPORT_TRACKS_LIMIT", 2)
+    monkeypatch.setattr("kickturn.server.api.EXPORT_TRACKS_LIMIT", 2)
     response = client.post(EXPORT_AREA, json=export_body(activity_ids=ids), headers=bearer(issue_api_token(redis_server)))
     if message is None:
         assert (response.status_code, response.headers["x-track-count"]) == (200, "1")

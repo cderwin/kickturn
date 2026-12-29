@@ -5,8 +5,8 @@ import pytest
 from fakeredis import FakeServer
 from litestar.testing import TestClient
 
-from skintrackr.crypto import generate_jwt, verify_jwt
-from skintrackr.server.connect import INVALID_KEY_MESSAGE
+from kickturn.crypto import generate_jwt, verify_jwt
+from kickturn.server.connect import INVALID_KEY_MESSAGE
 from tests.conftest import API_KEY, ATHLETE_ID, SECRET, FakeIntervals, bearer, issue_api_token, with_store
 
 # --- /token/new

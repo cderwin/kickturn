@@ -2,9 +2,9 @@ import json
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 
-from skintrackr.clients.intervals import merge_streams
-from skintrackr.gpx import GPX_NAMESPACE, SCHEMA_LOCATION, TRACKPOINT_EXTENSION_NAMESPACE, GpxMetadata, build_gpx
-from skintrackr.models import Stream, StreamPoint, loads
+from kickturn.clients.intervals import merge_streams
+from kickturn.gpx import GPX_NAMESPACE, SCHEMA_LOCATION, TRACKPOINT_EXTENSION_NAMESPACE, GpxMetadata, build_gpx
+from kickturn.models import Stream, StreamPoint, loads
 from tests.conftest import ACTIVITY, STREAMS
 
 NS = {"gpx": GPX_NAMESPACE, "gpxtpx": TRACKPOINT_EXTENSION_NAMESPACE}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The logbook over the map: every activity skintrackr knows of, newest first, whether or not it has a track or is
+// The logbook over the map: every activity kickturn knows of, newest first, whether or not it has a track or is
 // on the map (including those only Strava has, from intervals.icu's stubs or the athlete's Strava export), narrowed by its own filters (`settings.logbookFilters`) and a search. A row opens its entry
 // (`LogbookEntryDetail`); the entry shown is the URL's (`?logbook=<key>`), so the back button returns to the list.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'

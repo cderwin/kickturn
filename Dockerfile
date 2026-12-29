@@ -1,4 +1,4 @@
-# The skintrackr server, with the built frontend baked in.
+# The kickturn server, with the built frontend baked in.
 # The image keeps the repo layout under /app (python/, frontend/dist/).
 
 # --- frontend: vite build -> /app/frontend/dist
@@ -29,7 +29,7 @@ WORKDIR /app/python
 COPY python/pyproject.toml python/uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY python/README.md ./
-COPY python/skintrackr ./skintrackr
+COPY python/kickturn ./kickturn
 RUN uv sync --locked --no-dev --no-editable
 
 
@@ -40,6 +40,6 @@ COPY --from=python /app/python/.venv /app/python/.venv
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 COPY --from=tippecanoe /src/tippecanoe /usr/local/bin/tippecanoe
 ENV PATH=/app/python/.venv/bin:$PATH \
-    SKINTRACKR_FRONTEND_DIR=/app/frontend/dist \
+    KICKTURN_FRONTEND_DIR=/app/frontend/dist \
     PYTHONUNBUFFERED=1
-CMD ["skintrackr", "serve", "--port", "8080"]
+CMD ["kickturn", "serve", "--port", "8080"]

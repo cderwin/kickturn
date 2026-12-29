@@ -1,7 +1,7 @@
 from datetime import date
 
-from skintrackr.models import ActivitySummary
-from skintrackr.vert import year_to_date
+from kickturn.models import ActivitySummary
+from kickturn.vert import year_to_date
 
 AS_OF = date(2026, 11, 14)
 

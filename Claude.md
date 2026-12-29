@@ -1,10 +1,10 @@
-# Claude.md - Development Guide for Skintrackr
+# Claude.md - Development Guide for Kickturn
 
-This file provides guidelines and context for Claude Code when working on the Skintrackr project.
+This file provides guidelines and context for Claude Code when working on the Kickturn project.
 
 ## Project Overview
 
-**Skintrackr** (Backcountry Ski Tracker) archives athletes' [intervals.icu](https://intervals.icu) activities to S3-compatible blob storage and keeps them in sync, shows season vert stats and a 3D map, and exports activities as GPX. Athletes connect with their intervals.icu API key, which is stored encrypted in Redis (OAuth may replace the key later).
+**Kickturn** archives athletes' [intervals.icu](https://intervals.icu) activities to S3-compatible blob storage and keeps them in sync, shows season vert stats and a 3D map, and exports activities as GPX. Athletes connect with their intervals.icu API key, which is stored encrypted in Redis (OAuth may replace the key later).
 
 The backend lives in `python/`: a Python 3.12 [uv](https://docs.astral.sh/uv/) project with an async Litestar server, a click CLI, and attrs/cattrs data types. The frontend lives in `frontend/`: a Vue 3 + Vite + TypeScript SPA (vue-router), kept separate from the server code. The server serves its production build (`frontend/dist`): `/assets/*` with a one-year immutable cache, other build files as-is, and `index.html` (uncached) for every other GET path so the SPA can route it.
 
@@ -14,25 +14,25 @@ The backend lives in `python/`: a Python 3.12 [uv](https://docs.astral.sh/uv/) p
 
 Paths below are relative to `python/`.
 
-1. **skintrackr/server/app.py** - `create_app()`: routes, serving the frontend build, lifespan (builds `Services`), error handlers
-2. **skintrackr/server/services.py** - `Services` (config, `Store`, `IntervalsClient`, `BlobStore`) on `app.state`, and tracked background tasks (`spawn`)
-3. **skintrackr/clients/intervals.py** - ALL intervals.icu API interactions via `IntervalsClient`, and its `RateLimiter`
-4. **skintrackr/clients/store.py** - ALL Redis operations (encrypted API keys, JWT records, activity index, imports) via `Store`
-5. **skintrackr/clients/blob_store.py** - ALL blob-storage (S3-compatible) operations via `BlobStore`, and the archive layout; `archive_activity` downloads an activity and its streams from intervals.icu and uploads them gzipped
-6. **skintrackr/server/connect.py** - `/auth/connect` (API key form), `/auth/logout`, `/auth/disconnect`; `connect_athlete()` is shared with `/token/new`
-7. **skintrackr/server/ingest.py** - Ingesting activities into the bucket and the Redis index: `ingest_activity`, bulk imports (`start_import`, resumed at startup), the periodic sync (`run_sync_loop`/`sync_athlete`; it stands in for webhooks, which intervals.icu only sends to registered OAuth apps), `remove_activity`/`remove_athlete`, and `add_track` (a track uploaded in the logbook, sent to intervals.icu: a new activity linked to its Strava one, `athlete:{id}:strava-links`, or a replaced file)
-8. **skintrackr/server/api.py** - Authenticated activity API (`export_track`, `persist_activity`, `import_start`/`import_status`, `vert_stats`, the map's `list_activities`/`map_tracks`, the `logbook` and `upload_track`, and CalTopo exports: `export_preview`/`export_tracks`, which find an area's tracks with `export_candidates`)
-9. **skintrackr/server/token_api.py** - API token issue/verify/revoke handlers; **server/auth.py** has `authenticate_request`
-10. **skintrackr/crypto.py** - JWT signing/verification and NaCl secretbox encryption
-11. **skintrackr/config.py** - Environment configuration (`Config`, `BlobStorageConfig`)
-12. **skintrackr/server/errors.py** - `{"message": ...}` error responses and `fail_with()`
-13. **skintrackr/models.py**, **gpx.py**, **logging.py** - attrs types + cattrs converter, GPX generation, JSON-lines logging
-14. **skintrackr/vert.py** - `year_to_date()`: year-to-date vert from an athlete's activity index
-15. **skintrackr/tracks.py** - map tracks: `track_feature()` (simplified GeoJSON per activity), `map_track_ids()` (the `MAP_TRACKS_LIMIT` = 3,000 most recent), `build_pmtiles()` (runs tippecanoe); rebuilds are scheduled by `schedule_tracks` in `server/ingest.py`. Also areas for exports (shapely and numpy): `BBox`, `split_at_gaps`, `clip_line`, and the prefilter that finds an area's tracks in the archive's tiles (`tile_track_ids`), which relies on `TIPPECANOE_FLAGS`
-16. **skintrackr/strava.py** - Strava exports: `parse_activities` reads the `activities.csv` of an athlete's Strava data export, `match_activities` pairs it with their activities (by intervals.icu's `strava_id`, else the closest UTC `start_date` within 10 minutes), and `apply_matches` gives activities their Strava names and ids wherever they're shown; `match_strava` in `server/ingest.py` saves the upload and the matches (`athlete:{id}:strava`), on upload and after every import
-17. **skintrackr/caltopo.py** - CalTopo exports: full-detail `[lon, lat, ele, ms]` lines from archived streams (`export_points`, `export_lines`), and `CaltopoDocument` (stable `uuid5` ids; the format is in `docs/caltopo.md`, pinned by `tests/fixtures/caltopo-export.json`)
-18. **skintrackr/logbook.py** - the logbook: `logbook_entries()` builds a `LogbookEntry` per activity on each request: indexed ones (with `has_track`, `on_map` and their Strava id), intervals.icu's Strava stubs (kept by imports and syncs in `athlete:{id}:strava-stubs`), and the Strava export's unmatched activities (`strava:{id}` keys)
-19. **skintrackr/cli/** - click commands: `serve`, and `migrate <name>` (one-off data migrations, kept after they've run)
+1. **kickturn/server/app.py** - `create_app()`: routes, serving the frontend build, lifespan (builds `Services`), error handlers
+2. **kickturn/server/services.py** - `Services` (config, `Store`, `IntervalsClient`, `BlobStore`) on `app.state`, and tracked background tasks (`spawn`)
+3. **kickturn/clients/intervals.py** - ALL intervals.icu API interactions via `IntervalsClient`, and its `RateLimiter`
+4. **kickturn/clients/store.py** - ALL Redis operations (encrypted API keys, JWT records, activity index, imports) via `Store`
+5. **kickturn/clients/blob_store.py** - ALL blob-storage (S3-compatible) operations via `BlobStore`, and the archive layout; `archive_activity` downloads an activity and its streams from intervals.icu and uploads them gzipped
+6. **kickturn/server/connect.py** - `/auth/connect` (API key form), `/auth/logout`, `/auth/disconnect`; `connect_athlete()` is shared with `/token/new`
+7. **kickturn/server/ingest.py** - Ingesting activities into the bucket and the Redis index: `ingest_activity`, bulk imports (`start_import`, resumed at startup), the periodic sync (`run_sync_loop`/`sync_athlete`; it stands in for webhooks, which intervals.icu only sends to registered OAuth apps), `remove_activity`/`remove_athlete`, and `add_track` (a track uploaded in the logbook, sent to intervals.icu: a new activity linked to its Strava one, `athlete:{id}:strava-links`, or a replaced file)
+8. **kickturn/server/api.py** - Authenticated activity API (`export_track`, `persist_activity`, `import_start`/`import_status`, `vert_stats`, the map's `list_activities`/`map_tracks`, the `logbook` and `upload_track`, and CalTopo exports: `export_preview`/`export_tracks`, which find an area's tracks with `export_candidates`)
+9. **kickturn/server/token_api.py** - API token issue/verify/revoke handlers; **server/auth.py** has `authenticate_request`
+10. **kickturn/crypto.py** - JWT signing/verification and NaCl secretbox encryption
+11. **kickturn/config.py** - Environment configuration (`Config`, `BlobStorageConfig`)
+12. **kickturn/server/errors.py** - `{"message": ...}` error responses and `fail_with()`
+13. **kickturn/models.py**, **gpx.py**, **logging.py** - attrs types + cattrs converter, GPX generation, JSON-lines logging
+14. **kickturn/vert.py** - `year_to_date()`: year-to-date vert from an athlete's activity index
+15. **kickturn/tracks.py** - map tracks: `track_feature()` (simplified GeoJSON per activity), `map_track_ids()` (the `MAP_TRACKS_LIMIT` = 3,000 most recent), `build_pmtiles()` (runs tippecanoe); rebuilds are scheduled by `schedule_tracks` in `server/ingest.py`. Also areas for exports (shapely and numpy): `BBox`, `split_at_gaps`, `clip_line`, and the prefilter that finds an area's tracks in the archive's tiles (`tile_track_ids`), which relies on `TIPPECANOE_FLAGS`
+16. **kickturn/strava.py** - Strava exports: `parse_activities` reads the `activities.csv` of an athlete's Strava data export, `match_activities` pairs it with their activities (by intervals.icu's `strava_id`, else the closest UTC `start_date` within 10 minutes), and `apply_matches` gives activities their Strava names and ids wherever they're shown; `match_strava` in `server/ingest.py` saves the upload and the matches (`athlete:{id}:strava`), on upload and after every import
+17. **kickturn/caltopo.py** - CalTopo exports: full-detail `[lon, lat, ele, ms]` lines from archived streams (`export_points`, `export_lines`), and `CaltopoDocument` (stable `uuid5` ids; the format is in `docs/caltopo.md`, pinned by `tests/fixtures/caltopo-export.json`)
+18. **kickturn/logbook.py** - the logbook: `logbook_entries()` builds a `LogbookEntry` per activity on each request: indexed ones (with `has_track`, `on_map` and their Strava id), intervals.icu's Strava stubs (kept by imports and syncs in `athlete:{id}:strava-stubs`), and the Strava export's unmatched activities (`strava:{id}` keys)
+19. **kickturn/cli/** - click commands: `serve`, and `migrate <name>` (one-off data migrations, kept after they've run)
 
 ### Architecture Rules
 
@@ -87,7 +87,7 @@ Recipes in the root `justfile`; `py-*` recipes run in `python/`, and `test`/`che
 just py-sync       # uv sync (installs dev tools too)
 just deps-up       # docker compose: just Redis (:6379) and SeaweedFS (:8333, the local S3 stand-in, bucket created)
 just py-serve      # run the server against deps-up, with the rest of .env loaded
-just py-cli ...    # a skintrackr command (e.g. `migrate ...`) against deps-up
+just py-cli ...    # a kickturn command (e.g. `migrate ...`) against deps-up
 just test          # all tests (py-test: uv run pytest)
 just check         # all static checks: ty and vue-tsc
 just build         # build the production Docker image
@@ -99,7 +99,7 @@ just compose-restart  # restart just the app
 ```
 
 Direct equivalents, from `python/`: `uv run pytest`, `uv run pytest tests/test_api.py -v`, `uv run pytest --cov`
-(if pytest-cov is installed), `uv run skintrackr serve --port 8080`.
+(if pytest-cov is installed), `uv run kickturn serve --port 8080`.
 
 The deploy builds the top-level `Dockerfile`, which builds the frontend in a Node stage and bakes `frontend/dist` into the Python image. `VITE_MAPTILER_KEY` (the map page's public MapTiler key) is a Docker build arg: from `.env` locally, a GitHub secret in the deploy workflow. Other settings are in `.env.example` and `python/README.md`.
 
@@ -138,7 +138,7 @@ Reuse `IntervalsClient`/`Store`/`BlobStore` methods and `fail_with` rather than 
 2. **Errors** - raise or let errors propagate; in handlers use `fail_with()` so they are logged and become `{"message": ...}` responses
 3. **Configuration** - environment variables via `Config.from_env()`; never hardcode secrets or URLs
 4. **Logging** - `logger = get_logger(__name__)`, with context (athlete_id, activity_id, ...) via `extra=`: `logger.info("saved API key", extra={"athlete_id": athlete_id})`; log errors before returning or raising them (`fail_with` does this for handlers)
-5. **Stored formats are frozen** - Redis keys (including `athlete:{id}:intervals-key`/`:activities`/`:strava-stubs`/`:strava-links`/`:import`), ciphertext layout, JWT claims (`athlete_id` is the intervals.icu id, a string) and the bucket layout (`athletes/{id}/activities/{id}/activity.json.gz` and `streams.json.gz`, intervals.icu's JSON as received; the derived `track.geojson.gz` and `athletes/{id}/tracks.pmtiles`) must stay compatible with existing data; a change ships with a `skintrackr migrate` subcommand in `cli/migrate.py`, and migrations stay there after they've run (see "Stored formats" and "Migrations" in `python/README.md`)
+5. **Stored formats are frozen** - Redis keys (including `athlete:{id}:intervals-key`/`:activities`/`:strava-stubs`/`:strava-links`/`:import`), ciphertext layout, JWT claims (`athlete_id` is the intervals.icu id, a string) and the bucket layout (`athletes/{id}/activities/{id}/activity.json.gz` and `streams.json.gz`, intervals.icu's JSON as received; the derived `track.geojson.gz` and `athletes/{id}/tracks.pmtiles`) must stay compatible with existing data; a change ships with a `kickturn migrate` subcommand in `cli/migrate.py`, and migrations stay there after they've run (see "Stored formats" and "Migrations" in `python/README.md`)
 
 ## Troubleshooting
 

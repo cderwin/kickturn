@@ -1,7 +1,7 @@
 services:
   redis:
     image: redis:7-alpine
-    container_name: skintrackr-redis
+    container_name: kickturn-redis
     ports:
       - "6379:6379"
     volumes:
@@ -15,7 +15,7 @@ services:
   # Local stand-in for Tigris (S3-compatible), so local runs never touch the production bucket
   seaweedfs:
     image: chrislusf/seaweedfs:4.51
-    container_name: skintrackr-seaweedfs
+    container_name: kickturn-seaweedfs
     # Small volumes, a fixed number of them: the default (30 GB volumes, as many as free disk allows) leaves no
     # writable volumes once Docker's disk is nearly full. Volumes only take the space their data uses.
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024 -volume.max=32
@@ -47,7 +47,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_MAPTILER_KEY: ${VITE_MAPTILER_KEY:-}
-    container_name: skintrackr-app
+    container_name: kickturn-app
     ports:
       - "8080:8080"
     environment:
@@ -59,8 +59,8 @@ services:
 
       # Blob storage: the local SeaweedFS, never production (credentials from seaweedfs/s3.json)
       S3_ENDPOINT_URL: http://seaweedfs:8333
-      AWS_ACCESS_KEY_ID: skintrackr-local
-      AWS_SECRET_ACCESS_KEY: skintrackr-local-secret
+      AWS_ACCESS_KEY_ID: kickturn-local
+      AWS_SECRET_ACCESS_KEY: kickturn-local-secret
 
       # Optional: Debug flag for HTTP response serialization
       DEBUG_INTERVALS_RESPONSE_BODY: ${DEBUG_INTERVALS_RESPONSE_BODY:-false}
@@ -80,7 +80,7 @@ services:
             - node_modules/
             - dist/
         - action: rebuild
-          path: ./python/skintrackr
+          path: ./python/kickturn
         - action: rebuild
           path: ./python/pyproject.toml
         - action: rebuild

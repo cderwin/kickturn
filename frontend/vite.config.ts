@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// Server routes; in `npm run dev` they go to a running skintrackr server (`just py-serve`).
+// Server routes; in `npm run dev` they go to a running kickturn server (`just py-serve`).
 const serverRoutes = ['/auth', '/token', '/api', '/healthcheck']
 
 export default defineConfig({
