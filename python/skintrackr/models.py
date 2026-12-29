@@ -83,20 +83,22 @@ class LogbookEntry:
     """One activity in an athlete's logbook (`logbook.py`), whether or not it has a track or is on the map.
 
     Attributes:
-        key: Its id in the logbook: its intervals.icu id.
+        key: Its id in the logbook: its intervals.icu id, else `strava:{Strava id}`.
         name: Its Strava name, if it matched one in the athlete's Strava export; else intervals.icu's.
         type: intervals.icu's activity type, e.g. `BackcountrySki`.
         start_date: The start in UTC; empty if unknown.
-        start_date_local: The local start, `YYYY-MM-DDTHH:MM:SS`.
+        start_date_local: The local start, `YYYY-MM-DDTHH:MM:SS`; empty for `strava-export` entries (the export
+            has only the UTC start).
         distance: Metres.
         total_elevation_gain: Metres.
         moving_time: Seconds.
-        source: Where intervals.icu got it (e.g. `GARMIN_CONNECT`, `MANUAL`).
-        intervals_id: Its intervals.icu id.
+        source: Where intervals.icu got it (e.g. `GARMIN_CONNECT`, `MANUAL`, `STRAVA`).
+        intervals_id: Its intervals.icu id; empty if intervals.icu doesn't list it.
         strava_id: Its Strava id, if known; else empty.
         has_track: Its archive has a track (it was recorded with positions).
         on_map: Its track is on the map (among the `MAP_TRACKS_LIMIT` most recent).
-        origin: Where skintrackr knows it from: `intervals` (indexed and archived).
+        origin: Where skintrackr knows it from: `intervals` (indexed and archived), `intervals-stub` (listed by
+            intervals.icu but not served: synced from Strava) or `strava-export` (only in the Strava export).
     """
 
     key: str

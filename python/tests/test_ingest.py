@@ -85,6 +85,7 @@ def test_import_indexes_every_summary_then_archives_the_rest(
     assert (status.state, status.activities, status.tracks_done, status.tracks_total) == ("done", 3, 3, 3)
     assert status.skipped == 1  # the Strava-sourced stub
     assert indexed(redis_server).keys() == {"i1", "i2", "i3"}
+    assert [s.id for s in strava_stubs(redis_server)] == ["i4"]  # kept for the logbook
     assert archive_keys(ATHLETE_ID, "i3").streams in bucket.keys()
     assert archive_keys(ATHLETE_ID, "i9").streams not in bucket.keys()
     assert "/activity/i1" not in intervals.paths() and "/activity/i2" in intervals.paths()
@@ -170,6 +171,9 @@ def test_sync_ingests_new_and_changed_activities_and_removes_deleted_ones(
     for item in (renamed, new):
         intervals.add_activity(item)
     old = ActivitySummary(id="i0", start_date_local="2026-10-01T09:00:00")  # before the window: not listed, kept
+    old_stub = ActivitySummary(id="s0", start_date_local="2026-10-01T09:00:00", source="STRAVA")
+    gone_stub = ActivitySummary(id="s1", start_date_local="2026-11-05T09:00:00", source="STRAVA")
+    with_store(redis_server, lambda s: s.save_strava_stubs(ATHLETE_ID, [old_stub, gone_stub]))
     deleted = ActivitySummary(id="i5", start_date_local="2026-11-05T09:00:00")
     previous = [old, deleted, *(ActivitySummary(**summary(a, d)) for a, d in [("i1", "2026-11-01"), ("i2", "2026-11-02")])]
     with_store(redis_server, lambda s: s.save_activities(ATHLETE_ID, previous))
@@ -188,6 +192,8 @@ def test_sync_ingests_new_and_changed_activities_and_removes_deleted_ones(
     assert rows.keys() == {"i0", "i1", "i2", "i3"}
     assert rows["i2"].name == "Renamed"
     assert archive_keys(ATHLETE_ID, "i5").streams not in bucket.keys()
+    # stubs in the window are replaced by those listed; older ones are kept
+    assert {s.id for s in strava_stubs(redis_server)} == {"s0", "i4"}
 
 
 @pytest.mark.usefixtures("connected")
@@ -396,6 +402,10 @@ def test_import_status_from_before_the_map_limit() -> None:
 
 
 # --- Strava exports
+
+
+def strava_stubs(redis_server: FakeServer) -> list[ActivitySummary]:
+    return with_store(redis_server, lambda s: s.strava_stubs(ATHLETE_ID))
 
 
 def strava_matches(redis_server: FakeServer) -> dict[str, StravaMatch]:

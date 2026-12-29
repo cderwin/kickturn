@@ -128,6 +128,28 @@ def test_strava_matches(store: Store) -> None:
     asyncio.run(run())
 
 
+def test_strava_stubs(store: Store) -> None:
+    def stub(activity_id: str, day: str) -> ActivitySummary:
+        return ActivitySummary(id=activity_id, start_date_local=f"{day}T09:00:00", source="STRAVA")
+
+    async def ids() -> set[str]:
+        return {s.id for s in await store.strava_stubs(ATHLETE_ID)}
+
+    async def run() -> None:
+        assert await store.strava_stubs(ATHLETE_ID) == []
+        await store.save_strava_stubs(ATHLETE_ID, [stub("1", "2026-01-01"), stub("2", "2026-11-01")])
+        assert await ids() == {"1", "2"}
+        # a sync's window: stubs from Nov 1 are replaced, older ones kept
+        await store.save_strava_stubs(ATHLETE_ID, [stub("3", "2026-11-02")], since="2026-11-01")
+        assert await ids() == {"1", "3"}
+        await store.save_strava_stubs(ATHLETE_ID, [stub("4", "2025-01-01")])  # an import: replaces them all
+        assert await store.strava_stubs(ATHLETE_ID) == [stub("4", "2025-01-01")]
+        await store.save_strava_stubs(ATHLETE_ID, [])
+        assert await store.strava_stubs(ATHLETE_ID) == []
+
+    asyncio.run(run())
+
+
 # --- imports
 
 
@@ -150,12 +172,14 @@ def test_delete_athlete(store: Store) -> None:
         await store.save_api_key(ATHLETE_ID, API_KEY)
         await store.save_activities(ATHLETE_ID, [ActivitySummary(id="i1")])
         await store.save_strava_matches(ATHLETE_ID, {"i1": StravaMatch(strava_id="1")})
+        await store.save_strava_stubs(ATHLETE_ID, [ActivitySummary(id="9", source="STRAVA")])
         await store.save_import(ATHLETE_ID, ImportStatus(state="running"))
         await store.save_api_key(OTHER_ATHLETE, "other-key")
 
         await store.delete_athlete(ATHLETE_ID)
         assert await store.activities(ATHLETE_ID) == []
         assert await store.strava_matches(ATHLETE_ID) == {}
+        assert await store.strava_stubs(ATHLETE_ID) == []
         assert await store.load_import(ATHLETE_ID) == ImportStatus()
         assert await store.running_imports() == []
         assert await store.connected_athletes() == [OTHER_ATHLETE]

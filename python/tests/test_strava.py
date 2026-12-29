@@ -41,15 +41,45 @@ def matched(pairs: dict[str, StravaMatch]) -> dict[str, str]:
 
 def test_parses_the_export() -> None:
     assert parse_activities(EXPORT) == [
-        StravaActivity(id="9001", name="Dawn patrol", start=datetime(2024, 1, 15, 8, 30, tzinfo=UTC)),
-        StravaActivity(id="9002", name="Tour, with a comma", start=datetime(2024, 1, 16, 17, 2, 10, tzinfo=UTC)),
-        StravaActivity(id="9003", name="Lift laps", start=datetime(2024, 2, 1, 12, 0, tzinfo=UTC)),
+        StravaActivity(
+            id="9001",
+            name="Dawn patrol",
+            start=datetime(2024, 1, 15, 8, 30, tzinfo=UTC),
+            type="BackcountrySki",
+            distance=6500.0,
+            elevation_gain=800.0,
+            moving_time=3000,
+        ),
+        StravaActivity(
+            id="9002",
+            name="Tour, with a comma",
+            start=datetime(2024, 1, 16, 17, 2, 10, tzinfo=UTC),
+            type="BackcountrySki",
+            distance=9000.0,
+            elevation_gain=1200.0,
+            moving_time=6000,
+        ),
+        StravaActivity(
+            id="9003",
+            name="Lift laps",
+            start=datetime(2024, 2, 1, 12, 0, tzinfo=UTC),
+            type="AlpineSki",
+            distance=3000.0,
+            moving_time=1700,
+        ),
     ]
 
 
 def test_parses_a_byte_order_mark_crlf_and_blank_lines() -> None:
     data = "﻿".encode() + HEADER.replace(b"\n", b"\r\n") + b'9001,"Jan 15, 2024, 8:30:00 AM", Skin ,Run\r\n\r\n'
-    assert parse_activities(data) == [StravaActivity(id="9001", name="Skin", start=at(30))]
+    assert parse_activities(data) == [StravaActivity(id="9001", name="Skin", start=at(30), type="Run")]
+
+
+def test_optional_columns_may_be_blank_or_missing() -> None:
+    # one Distance column, in the athlete's units: left out rather than guessed
+    data = b"Activity ID,Activity Date,Activity Name,Activity Type,Distance,Elevation Gain\n"
+    data += b'9001,"Jan 15, 2024, 8:30:00 AM",Skin,E-Bike Ride,6.5,\n'
+    assert parse_activities(data) == [StravaActivity(id="9001", name="Skin", start=at(30), type="EBikeRide")]
 
 
 def test_parses_an_export_without_activities() -> None:

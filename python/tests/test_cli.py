@@ -31,7 +31,13 @@ def test_help_lists_commands() -> None:
     assert all(name in result.output for name in ("serve", "migrate"))
     migrations = CliRunner().invoke(main, ["migrate", "--help"])
     assert all(
-        name in migrations.output for name in ("legacy-layout", "intervals-reset", "build-tracks", "refresh-summaries")
+        name in migrations.output for name in (
+            "legacy-layout",
+            "intervals-reset",
+            "build-tracks",
+            "refresh-summaries",
+            "strava-stubs",
+        )
     )
 
 
@@ -183,3 +189,22 @@ def test_refresh_summaries_rewrites_indexed_summaries_from_intervals(
     assert set(index) == {"i1", "i2"}  # i3 isn't archived yet: left to imports and syncs
     assert (index["i1"].strava_id, index["i2"].strava_id) == ("161", "")
     assert "i0: failed" in CliRunner().invoke(main, ["migrate", "refresh-summaries", "--athlete", "i0"]).output
+
+
+# --- migrate strava-stubs
+
+
+def test_strava_stubs_saves_every_listed_stub(
+    reset_env: FakeBucket, redis_server: FakeServer, intervals: FakeIntervals, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(migrate_module, "build_intervals", lambda config, http: intervals.client(api_key=""))
+    connect(redis_server)
+    intervals.add_activities([summary("i1", "2020-01-02"), summary("s1", "2020-01-03", source="STRAVA")])
+
+    for _ in range(2):  # safe to re-run
+        result = CliRunner().invoke(main, ["migrate", "strava-stubs"])
+        assert result.exit_code == 0, result.output
+        assert f"{ATHLETE_ID}: 1 Strava stubs saved" in result.output
+
+    assert [s.id for s in with_store(redis_server, lambda s: s.strava_stubs(ATHLETE_ID))] == ["s1"]
+    assert "i0: failed" in CliRunner().invoke(main, ["migrate", "strava-stubs", "--athlete", "i0"]).output

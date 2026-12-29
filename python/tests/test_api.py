@@ -302,6 +302,23 @@ def test_logbook(client: TestClient, bucket: FakeBucket, redis_server: FakeServe
     assert entries[0]["source"] == "MANUAL"
 
 
+def test_logbook_lists_strava_stubs_and_export_rows(client: TestClient, bucket: FakeBucket, redis_server: FakeServer) -> None:
+    token = issue_api_token(redis_server)
+    row = ActivitySummary(id="i1", start_date="2024-01-15T08:30:00Z", start_date_local="2024-01-15T00:30:00")
+    stub = ActivitySummary(id="9003", start_date_local="2024-02-01T04:00:00", source="STRAVA")  # as intervals.icu lists it
+    with_store(redis_server, lambda s: s.save_activities(ATHLETE_ID, [row]))
+    with_store(redis_server, lambda s: s.save_strava_stubs(ATHLETE_ID, [stub]))
+    client.post(STRAVA_IMPORT, content=STRAVA_EXPORT, headers=session(token))  # i1 matches 9001
+
+    entries = client.get(LOGBOOK, headers=session(token)).json()["entries"]
+
+    assert [(e["key"], e["origin"], e["name"], e["strava_id"]) for e in entries] == [
+        ("9003", "intervals-stub", "Lift laps", "9003"),
+        ("strava:9002", "strava-export", "Tour, with a comma", "9002"),
+        ("i1", "intervals", "Dawn patrol", "9001"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("body", "message"),
     [

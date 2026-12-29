@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { ArrowLeft, Download, ExternalLink, NotebookText } from '@lucide/vue'
 import { gpxExportUrl, intervalsActivityUrl, MAP_TRACKS_LIMIT, stravaActivityUrl, type LogbookEntry } from '@/api'
 import { formatDate, formatDistance, formatDuration, formatTime, formatVert } from '@/settings'
+import { entryTitle } from '@/logbook'
 import { sportColor, sportLabel } from '@/sports'
 import PageCard from '@/components/PageCard.vue'
 
@@ -15,6 +16,8 @@ const subtitle = computed(() =>
 )
 
 const track = computed(() => {
+  if (props.entry.origin === 'intervals-stub') return "None: intervals.icu can't share activities synced from Strava"
+  if (props.entry.origin === 'strava-export') return 'None: only in your Strava export'
   if (!props.entry.has_track) return 'None: it was recorded without positions'
   if (!props.entry.on_map) return `Not on the map (older than your ${MAP_TRACKS_LIMIT.toLocaleString()} most recent)`
   return 'On the map'
@@ -29,18 +32,24 @@ const SOURCES: Record<string, string> = {
   STRAVA: 'Strava',
 }
 const source = computed(() => {
+  if (props.entry.origin === 'strava-export') return 'Strava (from your export)'
   const value = props.entry.source
   return SOURCES[value] ?? (value ? value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ') : 'Unknown')
 })
 </script>
 
 <template>
-  <PageCard :icon="NotebookText" :title="entry.name || sportLabel(entry.type)" :subtitle="subtitle">
+  <PageCard :icon="NotebookText" :title="entryTitle(entry)" :subtitle="subtitle">
     <button class="back" type="button" @click="$emit('back')"><ArrowLeft class="icon-em" /> Logbook</button>
+
+    <p v-if="entry.origin === 'intervals-stub' && !entry.name" class="hint">
+      intervals.icu lists only its date for activities synced from Strava. Upload your Strava export again (in
+      Settings) to see its name, sport and numbers.
+    </p>
 
     <dl>
       <dt>Sport</dt>
-      <dd><span class="dot" :style="{ background: sportColor(entry.type) }" />{{ sportLabel(entry.type) }}</dd>
+      <dd><span class="dot" :style="{ background: sportColor(entry.type) }" />{{ entry.type ? sportLabel(entry.type) : 'Unknown' }}</dd>
       <dt>Distance</dt>
       <dd>{{ formatDistance(entry.distance) }}</dd>
       <dt>Elevation gain</dt>
@@ -88,6 +97,14 @@ const source = computed(() => {
 
 .back:hover {
   background: #f1f5f9;
+}
+
+.hint {
+  max-width: 480px;
+  margin: -12px auto 20px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 dl {

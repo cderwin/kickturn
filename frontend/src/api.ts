@@ -72,7 +72,7 @@ export interface MapActivities {
 
 /** One activity in the athlete's logbook, whether or not it has a track or is on the map. */
 export interface LogbookEntry {
-  /** Its id in the logbook: its intervals.icu id. */
+  /** Its id in the logbook: its intervals.icu id, else `strava:<Strava id>`. */
   key: string
   /** Its Strava name, if it matched one in the athlete's Strava export; else intervals.icu's. */
   name: string
@@ -80,14 +80,14 @@ export interface LogbookEntry {
   type: string
   /** UTC start (ISO 8601); empty if unknown. */
   start_date: string
-  /** Local start, YYYY-MM-DDTHH:MM:SS. */
+  /** Local start, YYYY-MM-DDTHH:MM:SS; the server leaves it empty for `strava-export` entries (see `withLocalStart`). */
   start_date_local: string
   distance: number
   total_elevation_gain: number
   moving_time: number
-  /** Where intervals.icu got it, e.g. `GARMIN_CONNECT` or `MANUAL`. */
+  /** Where intervals.icu got it, e.g. `GARMIN_CONNECT`, `MANUAL` or `STRAVA`. */
   source: string
-  /** Its intervals.icu id. */
+  /** Its intervals.icu id; empty if intervals.icu doesn't list it. */
   intervals_id: string
   /** Its Strava id, if known; else empty. */
   strava_id: string
@@ -95,8 +95,11 @@ export interface LogbookEntry {
   has_track: boolean
   /** Its track is on the map (among the MAP_TRACKS_LIMIT most recent). */
   on_map: boolean
-  /** Where skintrackr knows it from. */
-  origin: 'intervals'
+  /**
+   * Where skintrackr knows it from: its index (`intervals`), intervals.icu's stubs of activities synced from Strava,
+   * which it doesn't serve (`intervals-stub`), or only the athlete's Strava export (`strava-export`).
+   */
+  origin: 'intervals' | 'intervals-stub' | 'strava-export'
 }
 
 /** An area: [west, south, east, north], in degrees. */

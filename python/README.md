@@ -63,7 +63,7 @@ settings fail at startup (`ConfigError`).
 | `GET /api/import` | bearer | Import progress: `{"state": "idle"\|"running"\|"done"\|"failed", "activities", "tracks_done", "tracks_total", "skipped", "map_tracks_omitted", "error"}` |
 | `POST /api/strava/import` | bearer | The body: the `activities.csv` of the athlete's Strava export (up to 50 MB). Matches it with their activities, which then show Strava's names and ids (see [Strava exports](#strava-exports)); replaces an earlier upload. `{"strava_activities", "activities", "matched"}`; 400 if it isn't one |
 | `GET /api/activities` | bearer | For the map: `{"activities": [ActivitySummary, ...] (in no particular order), "on_map": [id, ...] (the ids in its tracks, newest first), "map_tracks_omitted"}` |
-| `GET /api/logbook` | bearer | Every activity skintrackr knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Built from the index, the archive's tracks and the Strava matches on each request; nothing is stored |
+| `GET /api/logbook` | bearer | Every activity skintrackr knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Also the activities only Strava has: intervals.icu's Strava stubs and the Strava export's unmatched activities (see [Logbook](#logbook)). Built on each request |
 | `GET /api/tracks.pmtiles` | bearer | The athlete's map tracks (PMTiles), whole or by HTTP `Range` (206), with an `ETag`; 404 before the first build |
 | `POST /api/activities/export/preview` | bearer | `{"bbox": [w, s, e, n], "sports", "date_from", "date_to"}` (the map's filters): the map tracks that meet the area, `{"activity_ids": [...] (newest first), "limit"}` |
 | `POST /api/activities/export` | bearer | The same, plus `"mode": "whole"\|"clip"`, `"folder"`, `"units"`, `"styles": {type: {"label", "color"}}` and `"stroke_width"`, and optionally `"activity_ids"` (chosen from the preview; they replace the filters' search): the tracks at full detail as a CalTopo GeoJSON download (`X-Track-Count`; see [CalTopo exports](#caltopo-exports)). 400 for an empty area, over 100 tracks or over 1M points |
@@ -105,7 +105,9 @@ They get there three ways:
 - **`POST /api/activity/{id}/persist`**, for one activity.
 
 intervals.icu doesn't serve activities synced to it from Strava through its API (it lists them as stubs with
-`source: STRAVA`); they're skipped and counted in the import's `skipped`.
+`source: STRAVA`, their Strava id as their `id`, and little more than their local start); they aren't archived or
+indexed, and are counted in the import's `skipped`. Their stubs are kept for the logbook in
+`athlete:{id}:strava-stubs`: imports replace them all, syncs those in their window.
 
 ### Strava exports
 
@@ -122,6 +124,16 @@ an activity is cropped there). The pairs are saved in `athlete:{id}:strava` (act
 has. Strava's names and ids replace intervals.icu's wherever activities are shown (`/api/activities`, GPX and
 CalTopo exports); the index keeps intervals.icu's, so syncs compare it with intervals.icu's list as before. Nothing
 is written to intervals.icu.
+
+### Logbook
+
+`GET /api/logbook` (`logbook.py`) lists every activity skintrackr knows of, built on each request: the index's
+(`origin: intervals`, with `has_track` and `on_map`), the Strava stubs (`intervals-stub`; each takes the name, type
+and numbers of the export's activity with its Strava id, unless an indexed activity has that Strava id or starts
+within 10 minutes of it, in which case it's left out as the same activity), and the export's activities that
+matched neither (`strava-export`, keyed `strava:{id}`; the export has only their UTC start, so their
+`start_date_local` is empty). The export's `Activity Type` (without spaces, as intervals.icu names types),
+`Distance` (its second column, in metres), `Elevation Gain` and `Moving Time` fill in their numbers.
 
 ### Map tracks
 
@@ -168,6 +180,7 @@ settings from the environment and asks for confirmation unless given `--yes`.
 | `intervals-reset` | The move to intervals.icu (2026-11): deletes everything in the bucket and every skintrackr key in Redis (keys matching `APP_KEY_PATTERNS`; other keys are left alone). Safe to re-run. |
 | `build-tracks [--athlete ID ...]` | The activity map (2026-11): writes `track.geojson.gz` for every archived activity from its streams, then builds each athlete's `tracks.pmtiles` (every connected athlete, or those given). Rewrites them all, so it's safe to re-run, e.g. after changing how tracks are simplified. Needs tippecanoe. |
 | `refresh-summaries [--athlete ID ...]` | Strava links and exports (2026-11): rewrites each indexed activity's summary from intervals.icu's activity list where it differs, which fills in the new `strava_id` and `start_date` (UTC; Strava exports are matched by it). intervals.icu matches activities with Strava's after they're archived, so the archive may lack the Strava id. One list request per athlete (every connected one, or those given); activities not yet indexed are left to imports and syncs. Safe to re-run. |
+| `strava-stubs [--athlete ID ...]` | The logbook (2026-12): saves every activity intervals.icu lists but doesn't serve (synced from Strava) in `athlete:{id}:strava-stubs`, which imports and syncs used to drop (syncs only see their window). One list request per athlete; safe to re-run. |
 | `legacy-layout --athlete ID [--allow-missing]` | The move from the Go server's `activities/{athlete}/metadata/{id}.json` and `tracks/{id}.gpx` to the `athletes/` layout: deletes the former once every activity is in the latter. Since intervals.icu's ids differ, use `--allow-missing` (or `intervals-reset`). |
 
 ## Layout

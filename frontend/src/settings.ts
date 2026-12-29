@@ -31,7 +31,7 @@ export interface CaltopoExport {
 export const DEFAULT_FOLDER_NAME = 'skintrackr exports'
 
 /** Which entries the logbook lists, by what they're missing. */
-export type LogbookStatus = 'all' | 'no-track' | 'no-strava' | 'off-map'
+export type LogbookStatus = 'all' | 'no-track' | 'no-strava' | 'off-map' | 'strava-only'
 
 /** The logbook's own filters (apart from the map's). */
 export interface LogbookFilters {
@@ -44,7 +44,7 @@ export interface LogbookFilters {
   showIndoor: boolean
 }
 
-const LOGBOOK_STATUSES: LogbookStatus[] = ['all', 'no-track', 'no-strava', 'off-map']
+const LOGBOOK_STATUSES: LogbookStatus[] = ['all', 'no-track', 'no-strava', 'off-map', 'strava-only']
 
 interface Settings {
   /** Yearly vert goal, in meters (shown in `units`). */

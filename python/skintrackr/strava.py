@@ -2,8 +2,10 @@
 
 Strava's export ("Download or Delete Your Account" → "Request your archive") is a zip; the browser uploads only its
 `activities.csv`, one row per activity. Its columns used here are `Activity ID` (the Strava id), `Activity Date`
-(the start in UTC, e.g. `Nov 17, 2026, 5:49:58 PM`) and `Activity Name`. Some column names appear twice (e.g. the
-first `Distance` is in the athlete's units, the second in metres), so columns are found by their first occurrence.
+(the start in UTC, e.g. `Nov 17, 2026, 5:49:58 PM`) and `Activity Name`, which every export has, and, where the
+export has them, `Activity Type`, `Distance`, `Elevation Gain` and `Moving Time`, for the logbook. Some column names
+appear twice: columns are found by their first occurrence, except `Distance`, whose second is in metres (the first
+is in the athlete's units).
 
 Activities are matched to the athlete's (`match_activities`) by the Strava id intervals.icu found for them, then by
 start time, and the matches (`StravaMatch`) override the index's names and Strava ids when shown (`apply_matches`).
@@ -22,6 +24,12 @@ from skintrackr.models import ActivitySummary
 # the export's `Activity Date` (UTC; strptime's `%b` is the C locale's English month abbreviation)
 DATE_FORMAT = "%b %d, %Y, %I:%M:%S %p"
 ID_COLUMN, DATE_COLUMN, NAME_COLUMN = "Activity ID", "Activity Date", "Activity Name"
+TYPE_COLUMN, DISTANCE_COLUMN, ELEVATION_COLUMN, MOVING_TIME_COLUMN = (
+    "Activity Type",
+    "Distance",
+    "Elevation Gain",
+    "Moving Time",
+)
 # how far apart the starts of the same activity on intervals.icu and on Strava may be (Strava's start moves when
 # an activity is cropped there); almost all are the same to the second
 MATCH_TOLERANCE = timedelta(minutes=10)
@@ -39,11 +47,20 @@ class StravaActivity:
         id: The Strava activity id.
         name: Its name on Strava.
         start: When it started, in UTC.
+        type: Its type, as intervals.icu names types (Strava's without spaces: `Backcountry Ski` →
+            `BackcountrySki`); empty if the export has no type.
+        distance: Metres (0 if the export doesn't say).
+        elevation_gain: Metres.
+        moving_time: Seconds.
     """
 
     id: str
     name: str
     start: datetime
+    type: str = ""
+    distance: float = 0.0
+    elevation_gain: float = 0.0
+    moving_time: int = 0
 
 
 @define
@@ -74,6 +91,18 @@ def parse_activities(data: bytes) -> list[StravaActivity]:
             f"{NAME_COLUMN} columns)."
         ) from None
 
+    def optional(column: str, last: bool = False) -> int | None:
+        if column not in header:
+            return None
+        return len(header) - 1 - header[::-1].index(column) if last else header.index(column)
+
+    type_at, elevation_at, moving_at = optional(TYPE_COLUMN), optional(ELEVATION_COLUMN), optional(MOVING_TIME_COLUMN)
+    # only the second Distance is in metres
+    distance_at = optional(DISTANCE_COLUMN, last=True) if header.count(DISTANCE_COLUMN) > 1 else None
+
+    def cell(row: list[str], at: int | None) -> str:
+        return row[at].strip() if at is not None and at < len(row) else ""
+
     activities = []
     for line, row in enumerate(rows, start=2):
         if not any(row):
@@ -91,8 +120,26 @@ def parse_activities(data: bytes) -> list[StravaActivity]:
                 f"Row {line} of activities.csv has a date skintrackr can't read: {date!r}. Only exports in "
                 "English are supported."
             ) from None
-        activities.append(StravaActivity(id=strava_id, name=name, start=start))
+        activities.append(
+            StravaActivity(
+                id=strava_id,
+                name=name,
+                start=start,
+                type="".join(ch for ch in cell(row, type_at) if ch.isalnum()),
+                distance=_number(cell(row, distance_at)),
+                elevation_gain=_number(cell(row, elevation_at)),
+                moving_time=round(_number(cell(row, moving_at))),
+            )
+        )
     return activities
+
+
+def _number(value: str) -> float:
+    """A number from the export; 0 if it's blank or not a number (its optional columns aren't checked)."""
+    try:
+        return float(value) if value else 0.0
+    except ValueError:
+        return 0.0
 
 
 def _utc_start(summary: ActivitySummary) -> datetime | None:

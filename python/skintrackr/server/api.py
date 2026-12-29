@@ -27,7 +27,7 @@ from skintrackr.logging import get_logger
 from skintrackr.models import ActivitySummary, ExportPreview, TrackExportRequest, converter, loads
 from skintrackr.server.auth import authenticate_request
 from skintrackr.server.errors import fail_with
-from skintrackr.server.ingest import ingest_activity, match_strava, start_import
+from skintrackr.server.ingest import ingest_activity, load_strava_export, match_strava, start_import
 from skintrackr.server.services import Services, get_services
 from skintrackr.strava import StravaExportError, apply_matches
 from skintrackr.tracks import (
@@ -189,12 +189,16 @@ async def list_activities(request: Request, state: State) -> dict[str, Any]:
 @get("/api/logbook")
 async def logbook(request: Request, state: State) -> dict[str, Any]:
     """Every activity skintrackr knows of for the athlete, newest first, whether or not it has a track or is on
-    the map: `{"entries": [LogbookEntry, ...]}`."""
+    the map, including those known only from intervals.icu's Strava stubs or their Strava export:
+    `{"entries": [LogbookEntry, ...]}`."""
     services = get_services(state)
     info = await authenticate_request(request, services)
     with fail_with("failed to load the logbook", athlete_id=info.athlete_id):
         activities, track_ids, tracks = await _indexed(services, info.athlete_id)
-    return {"entries": converter.unstructure(logbook_entries(activities, track_ids, tracks.included))}
+        stubs = await services.store.strava_stubs(info.athlete_id)
+        strava = await load_strava_export(services.blob_store, info.athlete_id) or []
+    entries = logbook_entries(activities, track_ids, tracks.included, stubs=stubs, strava=strava)
+    return {"entries": converter.unstructure(entries)}
 
 
 async def _indexed(services: Services, athlete_id: str) -> tuple[list[ActivitySummary], set[str], MapTracks]:
