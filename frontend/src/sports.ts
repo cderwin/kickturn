@@ -31,6 +31,18 @@ const FAMILIES: Family[] = [
 ]
 const OTHER_COLOR = '#475569'
 
+// types done indoors or without positions, which never have a track; the logbook hides them unless asked
+const INDOOR_TYPES = new Set([
+  'Crossfit',
+  'Elliptical',
+  'HighIntensityIntervalTraining',
+  'Pilates',
+  'StairStepper',
+  'WeightTraining',
+  'Workout',
+  'Yoga',
+])
+
 /** An activity type for people: `BackcountrySki` → "Backcountry ski". */
 export function sportLabel(type: string): string {
   if (!type) return 'Activity'
@@ -41,6 +53,11 @@ export function sportLabel(type: string): string {
 /** The color an activity type is drawn in. */
 export function sportColor(type: string): string {
   return FAMILIES.find((family) => family.types.includes(type))?.color ?? OTHER_COLOR
+}
+
+/** Whether an activity type is done indoors (virtual sports, gym workouts), so it never has a track. */
+export function isIndoor(type: string): boolean {
+  return type.startsWith('Virtual') || INDOOR_TYPES.has(type)
 }
 
 /** Each activity type's label and color, for an export to draw tracks as the map does. */
