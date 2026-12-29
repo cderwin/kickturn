@@ -79,6 +79,22 @@ class ActivitySummary:
 
 
 @define
+class ActivityId:
+    """An activity intervals.icu created (one of an upload's)."""
+
+    id: str = ""
+
+
+@define
+class UploadResponse:
+    """intervals.icu's answer to an uploaded activity file: the activities it created (none if it already had the
+    file; multisport files make several)."""
+
+    id: str = ""
+    activities: list[ActivityId] = field(factory=list)
+
+
+@define
 class LogbookEntry:
     """One activity in an athlete's logbook (`logbook.py`), whether or not it has a track or is on the map.
 

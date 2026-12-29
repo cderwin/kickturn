@@ -64,6 +64,7 @@ settings fail at startup (`ConfigError`).
 | `POST /api/strava/import` | bearer | The body: the `activities.csv` of the athlete's Strava export (up to 50 MB). Matches it with their activities, which then show Strava's names and ids (see [Strava exports](#strava-exports)); replaces an earlier upload. `{"strava_activities", "activities", "matched"}`; 400 if it isn't one |
 | `GET /api/activities` | bearer | For the map: `{"activities": [ActivitySummary, ...] (in no particular order), "on_map": [id, ...] (the ids in its tracks, newest first), "map_tracks_omitted"}` |
 | `GET /api/logbook` | bearer | Every activity skintrackr knows of, newest first, whether or not it has a track or is on the map: `{"entries": [LogbookEntry, ...]}` (`key`, name, type, starts, distance, vert, moving time, `source`, `intervals_id`, `strava_id`, `has_track`, `on_map`, `origin`; Strava's names and ids applied). Also the activities only Strava has: intervals.icu's Strava stubs and the Strava export's unmatched activities (see [Logbook](#logbook)). Built on each request |
+| `POST /api/logbook/{key}/track?filename=...` | bearer | The body: a FIT, TCX or GPX file (optionally gzipped; up to 25 MB) for a logbook entry without a track, sent to intervals.icu (see [Logbook](#logbook)): `{"key", "activity_ids"}` (the entry's key from now on, and the activities with the track). 400 for another kind of file or one intervals.icu can't read, 404 for an unknown key, 409 if it has a track or intervals.icu already has the file |
 | `GET /api/tracks.pmtiles` | bearer | The athlete's map tracks (PMTiles), whole or by HTTP `Range` (206), with an `ETag`; 404 before the first build |
 | `POST /api/activities/export/preview` | bearer | `{"bbox": [w, s, e, n], "sports", "date_from", "date_to"}` (the map's filters): the map tracks that meet the area, `{"activity_ids": [...] (newest first), "limit"}` |
 | `POST /api/activities/export` | bearer | The same, plus `"mode": "whole"\|"clip"`, `"folder"`, `"units"`, `"styles": {type: {"label", "color"}}` and `"stroke_width"`, and optionally `"activity_ids"` (chosen from the preview; they replace the filters' search): the tracks at full detail as a CalTopo GeoJSON download (`X-Track-Count`; see [CalTopo exports](#caltopo-exports)). 400 for an empty area, over 100 tracks or over 1M points |
@@ -134,6 +135,13 @@ within 10 minutes of it, in which case it's left out as the same activity), and 
 matched neither (`strava-export`, keyed `strava:{id}`; the export has only their UTC start, so their
 `start_date_local` is empty). The export's `Activity Type` (without spaces, as intervals.icu names types),
 `Distance` (its second column, in metres), `Elevation Gain` and `Moving Time` fill in their numbers.
+
+An entry without a track takes one from an uploaded file (`add_track` in `server/ingest.py`): an indexed activity
+(recorded without positions) has its file replaced on intervals.icu (`POST /activity/{id}/file`); an activity only
+Strava has is uploaded as a new one (`POST /athlete/{id}/activities`, named as on Strava) and linked to its Strava
+activity in `athlete:{id}:strava-links` (activity id → Strava id), which the matching honours (`apply_links`), so it
+shows once, with its Strava name and link, even when its start differs from Strava's. Either way it's then archived,
+indexed and drawn on the map. Strava isn't changed.
 
 ### Map tracks
 

@@ -140,6 +140,11 @@ class FakeIntervals:
 
         self.routes[("GET", f"{API}/athlete/{athlete_id}/activities")] = route
 
+    def add_upload(self, created: list[str], athlete_id: str = ATHLETE_ID) -> None:
+        """Answer activity uploads by creating `created` (none: intervals.icu already had the file)."""
+        body = {"icu_athlete_id": athlete_id, "id": created[0] if created else "", "activities": [{"icu_athlete_id": athlete_id, "id": i} for i in created]}
+        self.add("POST", f"/athlete/{athlete_id}/activities", body, status=201 if created else 200)
+
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if basic_auth_key(request) not in self.keys:

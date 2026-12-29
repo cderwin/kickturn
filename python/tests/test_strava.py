@@ -9,6 +9,7 @@ from skintrackr.strava import (
     StravaActivity,
     StravaExportError,
     StravaMatch,
+    apply_links,
     apply_matches,
     match_activities,
     parse_activities,
@@ -165,3 +166,11 @@ def test_applies_strava_names_and_ids() -> None:
         ("i3", "Ours i3", ""),
     ]
     assert activities[0].name == "Ours i1"  # the index's rows are left as they are
+
+
+def test_apply_links_where_intervals_has_no_strava_id() -> None:
+    activities = [ours("i1", at(30)), ours("i2", at(40), strava_id="77"), ours("i3", at(50))]
+    linked = apply_links(activities, {"i1": "9005", "i2": "9006"})
+    assert [a.strava_id for a in linked] == ["9005", "77", ""]
+    # a linked activity matches only its Strava activity, even with another closer in time
+    assert matched(match_activities(linked, [strava("9001", at(30)), strava("9005", at(59))])) == {"i1": "9005"}

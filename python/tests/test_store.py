@@ -128,6 +128,20 @@ def test_strava_matches(store: Store) -> None:
     asyncio.run(run())
 
 
+def test_strava_links(store: Store) -> None:
+    async def run() -> None:
+        assert await store.strava_links(ATHLETE_ID) == {}
+        await store.save_strava_link(ATHLETE_ID, "i1", "9001")
+        await store.save_strava_link(ATHLETE_ID, "i2", "9002")
+        assert await store.strava_links(ATHLETE_ID) == {"i1": "9001", "i2": "9002"}
+        await store.delete_activity(ATHLETE_ID, "i2")  # deleting an activity deletes its link
+        assert await store.strava_links(ATHLETE_ID) == {"i1": "9001"}
+        await store.delete_athlete(ATHLETE_ID)
+        assert await store.strava_links(ATHLETE_ID) == {}
+
+    asyncio.run(run())
+
+
 def test_strava_stubs(store: Store) -> None:
     def stub(activity_id: str, day: str) -> ActivitySummary:
         return ActivitySummary(id=activity_id, start_date_local=f"{day}T09:00:00", source="STRAVA")

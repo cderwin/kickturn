@@ -100,6 +100,11 @@ function selectLogbookEntry(key: string): void {
 function logbookBack(): void {
   leaveTo({ ...route.query, logbook: null })
 }
+// a track uploaded in the logbook: show its entry (by its new key) and redraw the map once the tracks are rebuilt
+function onTrackUploaded(key: string): void {
+  void router.replace({ query: { ...route.query, logbook: key } })
+  void onImportFinished()
+}
 // after a download: how many tracks, for the import instructions shown briefly
 const downloaded = ref(0)
 let downloadedTimer: ReturnType<typeof setTimeout> | undefined
@@ -479,6 +484,7 @@ onBeforeUnmount(() => {
       @close="closeModal('logbook')"
       @select="selectLogbookEntry"
       @back="logbookBack"
+      @uploaded="onTrackUploaded"
     />
   </template>
   <Teleport v-if="candidates.length" :to="popupContent">
