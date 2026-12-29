@@ -1,5 +1,6 @@
 """Authenticated activity API: GPX export, archiving, bulk imports, Strava exports, vert stats, the map's activities
-and tracks, the logbook, and CalTopo exports of an area's tracks.
+and tracks, the logbook (and uploading tracks for its activities without one), and CalTopo exports of an area's
+tracks.
 
 Activities matched in the athlete's Strava export show Strava's names and ids (`apply_matches`); the index itself
 keeps intervals.icu's, which the sync compares with intervals.icu's list.
@@ -21,15 +22,22 @@ from litestar.params import FromPath, FromQuery
 
 from skintrackr.caltopo import CaltopoDocument, ExportTooLarge, export_lines, export_points
 from skintrackr.clients.blob_store import InvalidRangeError, tracks_key
-from skintrackr.clients.intervals import activity_gpx, merge_streams
+from skintrackr.clients.intervals import IntervalsError, activity_gpx, merge_streams
 from skintrackr.logbook import logbook_entries
 from skintrackr.logging import get_logger
-from skintrackr.models import ActivitySummary, ExportPreview, TrackExportRequest, converter, loads
+from skintrackr.models import ActivitySummary, ExportPreview, LogbookEntry, TrackExportRequest, converter, loads
 from skintrackr.server.auth import authenticate_request
 from skintrackr.server.errors import fail_with
-from skintrackr.server.ingest import ingest_activity, load_strava_export, match_strava, start_import
+from skintrackr.server.ingest import (
+    AlreadyUploadedError,
+    add_track,
+    ingest_activity,
+    load_strava_export,
+    match_strava,
+    start_import,
+)
 from skintrackr.server.services import Services, get_services
-from skintrackr.strava import StravaExportError, apply_matches
+from skintrackr.strava import StravaExportError, apply_links, apply_matches
 from skintrackr.tracks import (
     EXPORT_POINTS_LIMIT,
     EXPORT_READ_CONCURRENCY,
@@ -59,6 +67,13 @@ NO_TRACKS = "No tracks in this area match the map's filters."
 MAX_STRAVA_EXPORT_BYTES = 50_000_000
 # intervals.icu activity ids look like `i123456789`
 ACTIVITY_ID = re.compile(r"[A-Za-z0-9_-]+")
+# logbook keys are activity ids, or `strava:` and a Strava id
+LOGBOOK_KEY = re.compile(r"(strava:)?[A-Za-z0-9_-]+")
+# track files intervals.icu reads (each optionally gzipped), and the largest accepted
+TRACK_SUFFIXES = (".fit", ".tcx", ".gpx")
+MAX_TRACK_BYTES = 25_000_000
+MAX_FILENAME = 200
+NOT_A_TRACK = "Choose a FIT, TCX or GPX file (optionally gzipped)."
 
 
 def _activity_id(value: str) -> str:
@@ -194,19 +209,68 @@ async def logbook(request: Request, state: State) -> dict[str, Any]:
     services = get_services(state)
     info = await authenticate_request(request, services)
     with fail_with("failed to load the logbook", athlete_id=info.athlete_id):
-        activities, track_ids, tracks = await _indexed(services, info.athlete_id)
-        stubs = await services.store.strava_stubs(info.athlete_id)
-        strava = await load_strava_export(services.blob_store, info.athlete_id) or []
-    entries = logbook_entries(activities, track_ids, tracks.included, stubs=stubs, strava=strava)
+        entries = await _logbook(services, info.athlete_id)
     return {"entries": converter.unstructure(entries)}
 
 
+def _track_filename(value: str) -> str:
+    """An uploaded track's filename (without its folders), if intervals.icu reads its format."""
+    name = value.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if len(name) > MAX_FILENAME or not name.lower().removesuffix(".gz").endswith(TRACK_SUFFIXES):
+        raise ClientException(NOT_A_TRACK)
+    return name
+
+
+@post("/api/logbook/{key:str}/track", status_code=200, request_max_body_size=MAX_TRACK_BYTES)
+async def upload_track(request: Request, state: State, key: FromPath[str], filename: FromQuery[str]) -> dict[str, Any]:
+    """Add a track to a logbook entry without one (the body: a FIT, TCX or GPX file, optionally gzipped, named
+    `filename`), through intervals.icu (`add_track`). Answers with the key the entry has now and the activities with
+    the track: `{"key", "activity_ids"}`."""
+    services = get_services(state)
+    info = await authenticate_request(request, services)
+    context = {"athlete_id": info.athlete_id, "key": key}
+    if not LOGBOOK_KEY.fullmatch(key):
+        raise ClientException("invalid logbook key")
+    name = _track_filename(filename)
+    data = await request.body()
+    if not data:
+        raise ClientException("The file is empty.")
+
+    with fail_with("failed to load the logbook", **context):
+        entry = next((e for e in await _logbook(services, info.athlete_id) if e.key == key), None)
+    if entry is None:
+        raise NotFoundException("That activity isn't in your logbook.")
+    if entry.has_track:
+        raise HTTPException(status_code=409, detail="This activity already has a track.")
+    with fail_with("failed to fetch intervals.icu API key", **context):
+        intervals = await services.intervals_for(info.athlete_id)
+    with fail_with("failed to upload the track", **context):
+        try:
+            activity_ids = await add_track(services, intervals, info.athlete_id, entry, name, data)
+        except AlreadyUploadedError as e:
+            raise HTTPException(status_code=409, detail="intervals.icu already has this file.") from e
+        except IntervalsError as e:
+            if e.status_code not in (400, 415, 422):
+                raise
+            raise ClientException(f"intervals.icu couldn't read the file. {NOT_A_TRACK}") from e
+    return {"key": activity_ids[0], "activity_ids": activity_ids}
+
+
 async def _indexed(services: Services, athlete_id: str) -> tuple[list[ActivitySummary], set[str], MapTracks]:
-    """An athlete's indexed activities (with Strava's names and ids), those with a track, and the map's tracks."""
-    activities = await services.store.activities(athlete_id)
+    """An athlete's indexed activities (with their Strava links, and Strava's names and ids), those with a track,
+    and the map's tracks."""
+    activities = apply_links(await services.store.activities(athlete_id), await services.store.strava_links(athlete_id))
     track_ids = await services.blob_store.track_activity_ids(athlete_id)
     tracks = map_track_ids(activities, track_ids)
     return apply_matches(activities, await services.store.strava_matches(athlete_id)), track_ids, tracks
+
+
+async def _logbook(services: Services, athlete_id: str) -> list[LogbookEntry]:
+    """An athlete's logbook (`logbook_entries`)."""
+    activities, track_ids, tracks = await _indexed(services, athlete_id)
+    stubs = await services.store.strava_stubs(athlete_id)
+    strava = await load_strava_export(services.blob_store, athlete_id) or []
+    return logbook_entries(activities, track_ids, tracks.included, stubs=stubs, strava=strava)
 
 
 @get("/api/tracks.pmtiles")
@@ -381,6 +445,7 @@ api_handlers = [
     vert_stats,
     list_activities,
     logbook,
+    upload_track,
     map_tracks,
     export_preview,
     export_tracks,

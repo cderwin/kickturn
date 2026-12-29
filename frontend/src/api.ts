@@ -229,6 +229,14 @@ export const api = {
   activities: () => call<MapActivities>('GET', '/api/activities'),
   /** Every activity skintrackr knows of, newest first. */
   logbook: () => call<{ entries: LogbookEntry[] }>('GET', '/api/logbook'),
+  /** Add a track (a FIT, TCX or GPX file) to a logbook entry without one, through intervals.icu; answers with the
+   * entry's key from now on. */
+  uploadTrack: (key: string, file: File) =>
+    call<{ key: string; activity_ids: string[] }>(
+      'POST',
+      `/api/logbook/${encodeURIComponent(key)}/track?filename=${encodeURIComponent(file.name)}`,
+      file,
+    ),
   /** Match the athlete's activities with their Strava export (its `activities.csv`), for their Strava names. */
   stravaImport: (activitiesCsv: Blob) => call<StravaImport>('POST', '/api/strava/import', activitiesCsv),
   /** The tracks an export of an area would hold. */

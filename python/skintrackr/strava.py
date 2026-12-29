@@ -187,6 +187,14 @@ def match_activities(
     return {activity_id: StravaMatch(strava_id=a.id, name=a.name) for activity_id, a in pairs.items()}
 
 
+def apply_links(summaries: Iterable[ActivitySummary], links: dict[str, str]) -> list[ActivitySummary]:
+    """The summaries with the Strava ids they're linked to (`Store.strava_links`), where intervals.icu has none; a
+    linked activity then matches only that Strava activity (`match_activities`)."""
+    return [
+        evolve(s, strava_id=links[s.id]) if not s.strava_id and s.id in links else s for s in summaries
+    ]
+
+
 def apply_matches(summaries: Iterable[ActivitySummary], matches: dict[str, StravaMatch]) -> list[ActivitySummary]:
     """The summaries with their Strava matches' names (unless blank) and Strava ids in place of intervals.icu's."""
     applied = []

@@ -19,7 +19,7 @@ const props = defineProps<{
   /** The entry shown, or null for the list. */
   selectedKey: string | null
 }>()
-const emit = defineEmits<{ close: []; select: [key: string]; back: [] }>()
+const emit = defineEmits<{ close: []; select: [key: string]; back: []; uploaded: [key: string] }>()
 
 const entries = ref<LogbookEntry[] | null>(null)
 const error = ref('')
@@ -71,6 +71,13 @@ watch(end, (element, previous) => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
+// a track uploaded for an entry: the logbook reloads, and the entry may have a new key (an activity only Strava had
+// is now on intervals.icu)
+async function onUploaded(key: string): Promise<void> {
+  await load()
+  emit('uploaded', key)
+}
+
 /** The entry's badges: what it's missing. */
 function badges(entry: LogbookEntry): string[] {
   const shown: string[] = []
@@ -89,7 +96,7 @@ function reset(): void {
 
 <template>
   <ModalCard label="logbook" :wide="!selected" @close="emit('close')">
-    <LogbookEntryDetail v-if="selectedKey && selected" :entry="selected" @back="emit('back')" />
+    <LogbookEntryDetail v-if="selectedKey && selected" :entry="selected" @back="emit('back')" @uploaded="onUploaded" />
     <PageCard v-else :icon="NotebookText" title="Logbook" :subtitle="subtitle" wide>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-else-if="selectedKey && entries" class="empty">
