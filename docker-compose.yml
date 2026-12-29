@@ -35,8 +35,8 @@ services:
     image: chrislusf/seaweedfs:4.51
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 | grep -q skintrackr-storage
-        || echo "s3.bucket.create -name skintrackr-storage" | weed shell -master=seaweedfs:9333
+      - echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 | grep -q kickturn-storage
+        || echo "s3.bucket.create -name kickturn-storage" | weed shell -master=seaweedfs:9333
     depends_on:
       seaweedfs:
         condition: service_healthy

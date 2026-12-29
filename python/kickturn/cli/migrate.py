@@ -7,6 +7,7 @@ and may be cleaned up in the distant future. Each reads its settings from the en
 import asyncio
 from collections.abc import Awaitable, Callable
 
+import attrs
 import click
 import httpx
 from redis.asyncio import Redis
@@ -14,7 +15,7 @@ from redis.asyncio import Redis
 from kickturn.clients.blob_store import BlobStore, legacy_prefix
 from kickturn.clients.intervals import HTTP_TIMEOUT, IntervalsClient, IntervalsError
 from kickturn.clients.store import NotFoundError, Store
-from kickturn.config import BlobStorageConfig, Config
+from kickturn.config import DEFAULT_BUCKET_NAME, BlobStorageConfig, Config
 from kickturn.logging import configure_logging
 from kickturn.server.ingest import build_tracks, refresh_strava_stubs, refresh_summaries
 from kickturn.server.services import build_intervals
@@ -164,6 +165,30 @@ def strava_stubs_command(athlete_ids: tuple[str, ...]) -> None:
         return f"{await refresh_strava_stubs(store, intervals, athlete_id)} Strava stubs saved"
 
     _for_each_athlete(athlete_ids, refresh)
+
+
+@migrate.command("copy-bucket")
+@click.option("--from", "source", default="skintrackr-storage", show_default=True, help="Bucket to copy.")
+@click.option("--to", "destination", default=DEFAULT_BUCKET_NAME, show_default=True, help="Existing bucket to fill.")
+def copy_bucket(source: str, destination: str) -> None:
+    """Copy every object into another bucket, then check they all arrived.
+
+    Written for the rename to Kickturn (2026-12), since buckets can't be renamed. `S3_BUCKET_NAME` is ignored, and
+    the credentials need access to both buckets. Copies only what's missing or has changed in the source since, and
+    deletes nothing, so it's safe to re-run: run it again after switching the server over, for anything archived
+    in between.
+    """
+    if source == destination:
+        raise click.UsageError("--from and --to are the same bucket")
+    config = BlobStorageConfig.from_env()
+    from_store = BlobStore.build(attrs.evolve(config, bucket_name=source))
+    to_store = BlobStore.build(attrs.evolve(config, bucket_name=destination))
+    result = asyncio.run(to_store.copy_from(from_store))
+    click.echo(f"{source} -> {destination}: copied {result.copied} of {result.total} objects")
+    if result.bad:
+        shown = ", ".join(result.bad[:20]) + (", ..." if len(result.bad) > 20 else "")
+        raise click.ClickException(f"{len(result.bad)} objects are missing or the wrong size in {destination}: {shown}")
+    click.echo(f"all {result.total} are in {destination}")
 
 
 def _for_each_athlete(

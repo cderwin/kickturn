@@ -1,10 +1,18 @@
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 from botocore.exceptions import ClientError
 
-from kickturn.clients.blob_store import READ_CONCURRENCY, BlobStore, InvalidRangeError, archive_keys, tracks_key
+from kickturn.clients.blob_store import (
+    READ_CONCURRENCY,
+    BlobStore,
+    BucketCopy,
+    InvalidRangeError,
+    archive_keys,
+    tracks_key,
+)
 from kickturn.clients.intervals import IntervalsError
 from kickturn.config import BlobStorageConfig
 from kickturn.models import ActivitySummary, Stream
@@ -157,9 +165,61 @@ def test_legacy_activity_ids(bucket: FakeBucket) -> None:
     assert asyncio.run(bucket.store.legacy_activity_ids(ATHLETE_ID)) == {"1", "2"}
 
 
+def other_bucket(bucket: FakeBucket, name: str = "kickturn-other") -> BlobStore:
+    bucket.s3.create_bucket(Bucket=name)
+    return BlobStore(s3=bucket.s3, bucket=name)
+
+
+def contents(store: BlobStore) -> dict[str, bytes | None]:
+    return {key: asyncio.run(store.get(key)) for key in asyncio.run(store.list_keys(""))}
+
+
+def test_copy_from_copies_everything_as_stored(bucket: FakeBucket, intervals: FakeIntervals) -> None:
+    intervals.add_activity()
+    archive(bucket, intervals)
+    bucket.put(tracks_key(ATHLETE_ID), b"PMTiles")
+    destination = other_bucket(bucket)
+
+    assert asyncio.run(destination.copy_from(bucket.store)) == BucketCopy(total=4, copied=4, bad=[])
+    assert contents(destination) == contents(bucket.store)
+    head = bucket.s3.head_object(Bucket=destination.bucket, Key=KEYS.streams)
+    assert (head["ContentType"], head["ContentEncoding"]) == ("application/json", "gzip")
+    assert asyncio.run(destination.copy_from(bucket.store)) == BucketCopy(total=4, copied=0, bad=[])  # safe to re-run
+
+
+def test_copy_from_keeps_the_newer_object(bucket: FakeBucket, monkeypatch: pytest.MonkeyPatch) -> None:
+    destination = other_bucket(bucket)
+
+    def at(minute: int) -> None:
+        monkeypatch.setattr("moto.s3.models.utcnow", lambda: datetime(2026, 12, 1, 0, minute))
+
+    at(0)
+    bucket.put("rewritten-here", b"old")
+    bucket.put("rewritten-there", b"old")
+    at(1)
+    asyncio.run(destination.copy_from(bucket.store))
+    at(2)
+    asyncio.run(destination.put("rewritten-here", b"newer", "text/plain"))
+    asyncio.run(destination.put("only-here", b"new", "text/plain"))
+    bucket.put("rewritten-there", b"newer")
+    at(3)
+    assert asyncio.run(destination.copy_from(bucket.store)) == BucketCopy(total=2, copied=1, bad=[])
+    assert contents(destination) == {"rewritten-here": b"newer", "rewritten-there": b"newer", "only-here": b"new"}
+
+
+def test_copy_from_reports_objects_that_did_not_arrive(bucket: FakeBucket, monkeypatch: pytest.MonkeyPatch) -> None:
+    bucket.put("a", b"1")
+
+    async def lose(*_: object) -> None:
+        """A write that's accepted but stores nothing."""
+
+    monkeypatch.setattr(BlobStore, "put", lose)
+    assert asyncio.run(other_bucket(bucket).copy_from(bucket.store)).bad == ["a"]
+
+
 def test_build() -> None:
     store = BlobStore.build(BlobStorageConfig(access_key_id="a", secret_access_key="b"))
-    assert store.bucket == "skintrackr-storage"
+    assert store.bucket == "kickturn-storage"
     assert store.s3.meta.endpoint_url == "https://t3.storage.dev"
     assert getattr(store.s3.meta.config, "max_pool_connections") >= READ_CONCURRENCY
 

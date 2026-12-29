@@ -37,6 +37,7 @@ def test_help_lists_commands() -> None:
             "build-tracks",
             "refresh-summaries",
             "strava-stubs",
+            "copy-bucket",
         )
     )
 
@@ -208,3 +209,31 @@ def test_strava_stubs_saves_every_listed_stub(
 
     assert [s.id for s in with_store(redis_server, lambda s: s.strava_stubs(ATHLETE_ID))] == ["s1"]
     assert "i0: failed" in CliRunner().invoke(main, ["migrate", "strava-stubs", "--athlete", "i0"]).output
+
+
+# --- migrate copy-bucket
+
+
+def test_copy_bucket(bucket: FakeBucket, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    monkeypatch.setenv("S3_BUCKET_NAME", "ignored")
+    monkeypatch.setattr(
+        migrate_module.BlobStore, "build", classmethod(lambda cls, config: cls(s3=bucket.s3, bucket=config.bucket_name))
+    )
+    for name in ("skintrackr-storage", "kickturn-storage"):
+        bucket.s3.create_bucket(Bucket=name)
+    bucket.s3.put_object(Bucket="skintrackr-storage", Key="a", Body=b"1")
+
+    for copied in (1, 0):  # safe to re-run
+        result = CliRunner().invoke(main, ["migrate", "copy-bucket"])
+        assert result.exit_code == 0, result.output
+        assert f"skintrackr-storage -> kickturn-storage: copied {copied} of 1 objects" in result.output
+    assert bucket.s3.get_object(Bucket="kickturn-storage", Key="a")["Body"].read() == b"1"
+    assert bucket.s3.get_object(Bucket="skintrackr-storage", Key="a")["Body"].read() == b"1"  # the source is kept
+
+
+def test_copy_bucket_refuses_the_same_bucket() -> None:
+    result = CliRunner().invoke(main, ["migrate", "copy-bucket", "--from", "a", "--to", "a"])
+    assert result.exit_code == 2
+    assert "the same bucket" in result.output
