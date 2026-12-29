@@ -16,7 +16,7 @@ from pathlib import Path
 import boto3
 from botocore.config import Config
 
-BUCKET, PREFIX = "skintrackr-storage", "bench/athletes/i0/activities/"
+BUCKET, PREFIX = "kickturn-storage", "bench/athletes/i0/activities/"
 s3 = boto3.client(
     "s3",
     endpoint_url="http://localhost:8333",

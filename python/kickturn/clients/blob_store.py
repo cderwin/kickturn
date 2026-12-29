@@ -35,12 +35,19 @@ from kickturn.tracks import Tile, encode_feature, track_feature
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
-    from mypy_boto3_s3.type_defs import GetObjectRequestTypeDef, ObjectIdentifierTypeDef, PutObjectRequestTypeDef
+    from mypy_boto3_s3.type_defs import (
+        GetObjectRequestTypeDef,
+        ObjectIdentifierTypeDef,
+        ObjectTypeDef,
+        PutObjectRequestTypeDef,
+    )
 
 logger = get_logger(__name__)
 
 # concurrent reads when gathering an athlete's tracks, or tiles from their archive
 READ_CONCURRENCY = 16
+# objects copied at once between buckets (each is held in memory)
+COPY_CONCURRENCY = 8
 # a PMTiles archive's header and root directory are always within its first 16 KiB
 PMTILES_ROOT_BYTES = 16_384
 # HTTP connections kept to the bucket: the track reads, plus the worker threads other calls run in
@@ -106,6 +113,21 @@ class RangedObject:
     body: bytes
     etag: str
     content_range: str | None
+
+
+@frozen
+class BucketCopy:
+    """What copying one bucket into another did.
+
+    Attributes:
+        total: Objects in the source bucket.
+        copied: How many were copied; the rest were already up to date.
+        bad: Keys that are missing from the destination afterwards, or whose size there is wrong.
+    """
+
+    total: int
+    copied: int
+    bad: list[str]
 
 
 def legacy_prefix(athlete_id: str) -> str:
@@ -193,14 +215,63 @@ class BlobStore:
         body = await asyncio.to_thread(response["Body"].read)
         return RangedObject(body=body, etag=response["ETag"], content_range=response.get("ContentRange"))
 
-    async def list_keys(self, prefix: str) -> list[str]:
-        """Every key under `prefix`."""
+    async def _list_objects(self, prefix: str) -> "dict[str, ObjectTypeDef]":
+        """Every object's listing (size, ETag, ...) under `prefix`, by key."""
 
-        def list_all() -> list[str]:
+        def list_all() -> "dict[str, ObjectTypeDef]":
             pages = self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
-            return [obj["Key"] for page in pages for obj in page.get("Contents", [])]
+            return {obj["Key"]: obj for page in pages for obj in page.get("Contents", [])}
 
         return await asyncio.to_thread(list_all)
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        """Every key under `prefix`."""
+        return list(await self._list_objects(prefix))
+
+    async def copy_from(self, source: "BlobStore") -> BucketCopy:
+        """Copy every object of another bucket that's missing here, or that changed there since it was written here.
+
+        Objects written here since are kept, so it's safe to re-run once this bucket is in use. Nothing is deleted
+        from either bucket.
+
+        Raises:
+            botocore.exceptions.ClientError: A read or write failed.
+        """
+        theirs, ours = await source._list_objects(""), await self._list_objects("")
+
+        def outdated(key: str) -> bool:
+            if key not in ours:
+                return True
+            their, our = theirs[key], ours[key]
+            return their["ETag"] != our["ETag"] and their["LastModified"] >= our["LastModified"]
+
+        limit = asyncio.Semaphore(COPY_CONCURRENCY)
+
+        async def copy(key: str) -> int | None:
+            async with limit:
+                try:
+                    found = await asyncio.to_thread(source.s3.get_object, Bucket=source.bucket, Key=key)
+                except ClientError as e:
+                    if e.response.get("Error", {}).get("Code") == "NoSuchKey":  # deleted since it was listed
+                        return None
+                    raise
+                body = await asyncio.to_thread(found["Body"].read)
+                await self.put(key, body, found["ContentType"], found.get("ContentEncoding"))
+                return len(body)
+
+        keys = [key for key in theirs if outdated(key)]
+        sizes = dict(zip(keys, await asyncio.gather(*(copy(key) for key in keys)), strict=True))
+        deleted = {key for key, size in sizes.items() if size is None}
+        ours = await self._list_objects("")
+        return BucketCopy(
+            total=len(theirs) - len(deleted),
+            copied=len(keys) - len(deleted),
+            bad=sorted(
+                key
+                for key in theirs.keys() - deleted
+                if key not in ours or (key in sizes and ours[key]["Size"] != sizes[key])
+            ),
+        )
 
     async def delete_keys(self, keys: list[str]) -> None:
         """Delete objects (missing ones are ignored)."""

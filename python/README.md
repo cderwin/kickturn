@@ -34,7 +34,7 @@ map rebuilds log an error, and the test that runs it is skipped (CI always runs 
 | `UPSTASH_REDIS_URL` | yes | | Redis URL |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | yes | | Blob storage credentials |
 | `S3_ENDPOINT_URL` | no | `https://t3.storage.dev` | The S3-compatible endpoint (Tigris); locally, SeaweedFS's `http://localhost:8333` |
-| `S3_BUCKET_NAME` | no | `skintrackr-storage` | The bucket activities are archived to |
+| `S3_BUCKET_NAME` | no | `kickturn-storage` | The bucket activities are archived to |
 | `SYNC_INTERVAL_MINUTES` | no | `15` | How often connected athletes' recent activities are synced |
 | `SYNC_WINDOW_DAYS` | no | `30` | How far back each sync looks, by activity start date |
 | `INTERVALS_RATE_LIMIT_15MIN`, `INTERVALS_RATE_LIMIT_DAILY` | no | `6250`, `50000` | intervals.icu request budgets, until responses report the limits |
@@ -189,6 +189,7 @@ settings from the environment and asks for confirmation unless given `--yes`.
 | `build-tracks [--athlete ID ...]` | The activity map (2026-11): writes `track.geojson.gz` for every archived activity from its streams, then builds each athlete's `tracks.pmtiles` (every connected athlete, or those given). Rewrites them all, so it's safe to re-run, e.g. after changing how tracks are simplified. Needs tippecanoe. |
 | `refresh-summaries [--athlete ID ...]` | Strava links and exports (2026-11): rewrites each indexed activity's summary from intervals.icu's activity list where it differs, which fills in the new `strava_id` and `start_date` (UTC; Strava exports are matched by it). intervals.icu matches activities with Strava's after they're archived, so the archive may lack the Strava id. One list request per athlete (every connected one, or those given); activities not yet indexed are left to imports and syncs. Safe to re-run. |
 | `strava-stubs [--athlete ID ...]` | The logbook (2026-12): saves every activity intervals.icu lists but doesn't serve (synced from Strava) in `athlete:{id}:strava-stubs`, which imports and syncs used to drop (syncs only see their window). One list request per athlete; safe to re-run. |
+| `copy-bucket [--from NAME] [--to NAME]` | The rename to Kickturn (2026-12): copies every object from `skintrackr-storage` to `kickturn-storage` (which must exist), then checks they all arrived. The credentials need access to both; `S3_BUCKET_NAME` is ignored. Copies only what's missing or changed since, and deletes nothing, so it's safe to re-run. |
 | `legacy-layout --athlete ID [--allow-missing]` | The move from the Go server's `activities/{athlete}/metadata/{id}.json` and `tracks/{id}.gpx` to the `athletes/` layout: deletes the former once every activity is in the latter. Since intervals.icu's ids differ, use `--allow-missing` (or `intervals-reset`). |
 
 ## Layout

@@ -10,7 +10,7 @@ from attrs import field, frozen
 from kickturn.clients.intervals import BACKGROUND_SPACING, DEFAULT_LIMITS
 from kickturn.crypto import secret_key_from_hex
 
-DEFAULT_BUCKET_NAME = "skintrackr-storage"
+DEFAULT_BUCKET_NAME = "kickturn-storage"
 DEFAULT_S3_ENDPOINT = "https://t3.storage.dev"
 DEFAULT_SYNC_INTERVAL = timedelta(minutes=15)
 DEFAULT_SYNC_WINDOW = timedelta(days=30)
